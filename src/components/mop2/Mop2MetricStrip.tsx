@@ -3,7 +3,7 @@
 import React from 'react';
 import { MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
 import { Mop2MetricFilterKey, Mop2Metrics } from '@/lib/mop2/types';
-import { AlertTriangle, CheckCircle2, Lock, Radio } from 'lucide-react';
+import { AlertTriangle, Radio } from 'lucide-react';
 
 interface Mop2MetricStripProps {
   metrics: Mop2Metrics;
@@ -41,51 +41,49 @@ export function Mop2MetricStrip({
 
       <div className="h-4 w-px bg-slate-200 hidden sm:block" />
 
-      {/* Bloqueadas por reparos PENDIENTE */}
+      {/* Con reparo PENDIENTE (mismo estilo que MetricStrip de Reparos) */}
       <div
         onClick={() => handleClick('blocked')}
-        className={`flex items-center gap-2 px-2.5 py-1 rounded transition-all select-none cursor-pointer hover:bg-rose-50/90 active:scale-98 ${
-          activeFilter === 'blocked' ? 'bg-rose-100/90 ring-2 ring-rose-500/70 shadow-2xs' : ''
+        className={`flex items-center gap-2 px-2.5 py-1 rounded transition-all select-none cursor-pointer hover:bg-amber-50/90 active:scale-98 ${
+          activeFilter === 'blocked' ? 'bg-amber-100/90 ring-2 ring-amber-500/70 shadow-2xs' : ''
         }`}
-        title="CTOs bloqueadas: tienen al menos un reparo asociado en estado PENDIENTE"
+        title="CTOs que tienen al menos un reparo asociado en estado PENDIENTE"
       >
-        <Lock className="h-3.5 w-3.5 text-rose-600" />
         <span
           className={`font-semibold text-sm px-1.5 py-0.5 rounded font-mono transition-colors ${
             activeFilter === 'blocked'
-              ? 'bg-rose-600 text-white shadow-2xs'
-              : 'bg-rose-50 text-rose-800 border border-rose-200'
+              ? 'bg-amber-600 text-white shadow-2xs'
+              : 'bg-amber-50 text-amber-800 border border-amber-200'
           }`}
         >
           {metrics.blockedByRepairs}
         </span>
-        <span className={`font-medium ${activeFilter === 'blocked' ? 'text-rose-900 font-bold' : 'text-slate-700'}`}>
-          Bloqueadas
+        <span className={`font-medium ${activeFilter === 'blocked' ? 'text-amber-900 font-bold' : 'text-slate-700'}`}>
+          Pendientes
         </span>
       </div>
 
       <div className="h-4 w-px bg-slate-200 hidden sm:block" />
 
-      {/* Habilitadas (todos los reparos en VERIFICACIÓN RESUELTO o FINALIZADO) */}
+      {/* En VERIFICACIÓN RESUELTO (mismo estilo que MetricStrip de Reparos) */}
       <div
         onClick={() => handleClick('enabled')}
-        className={`flex items-center gap-2 px-2.5 py-1 rounded transition-all select-none cursor-pointer hover:bg-emerald-50/90 active:scale-98 ${
-          activeFilter === 'enabled' ? 'bg-emerald-100/90 ring-2 ring-emerald-500/70 shadow-2xs' : ''
+        className={`flex items-center gap-2 px-2.5 py-1 rounded transition-all select-none cursor-pointer hover:bg-blue-50/90 active:scale-98 ${
+          activeFilter === 'enabled' ? 'bg-blue-100/90 ring-2 ring-blue-500/70 shadow-2xs' : ''
         }`}
-        title="CTOs habilitadas para trabajar: todos sus reparos asociados están en VERIFICACIÓN RESUELTO o FINALIZADO"
+        title="CTOs cuyos reparos asociados están todos en VERIFICACIÓN RESUELTO o FINALIZADO"
       >
-        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
         <span
           className={`font-semibold text-sm px-1.5 py-0.5 rounded font-mono transition-colors ${
             activeFilter === 'enabled'
-              ? 'bg-emerald-600 text-white shadow-2xs'
-              : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+              ? 'bg-blue-600 text-white shadow-2xs'
+              : 'bg-blue-50 text-blue-800 border border-blue-200'
           }`}
         >
           {metrics.enabledAfterRepairs}
         </span>
-        <span className={`font-medium ${activeFilter === 'enabled' ? 'text-emerald-900 font-bold' : 'text-slate-700'}`}>
-          Habilitadas
+        <span className={`font-medium ${activeFilter === 'enabled' ? 'text-blue-900 font-bold' : 'text-slate-700'}`}>
+          Verificación Resuelto
         </span>
       </div>
 

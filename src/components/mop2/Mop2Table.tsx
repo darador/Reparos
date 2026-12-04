@@ -9,12 +9,10 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Edit3,
   Layers,
-  Lock,
   MessageSquare,
   Radio,
   Wrench
@@ -281,7 +279,7 @@ export function Mop2Table({
                     </div>
                   </td>
 
-                  {/* 9. Reparos + Habilitación Operativa + Alerta VERIFICAR CIERRE */}
+                  {/* 9. Reparos + Estado consolidado (DISPONIBLE / PENDIENTE / VERIFICACIÓN RESUELTO) + VERIFICAR CIERRE */}
                   <td>
                     <div className="flex flex-col items-start gap-1">
                       <button
@@ -291,21 +289,19 @@ export function Mop2Table({
                           needsVerify
                             ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-400'
                             : readiness === 'blocked'
-                            ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300'
-                            : readiness === 'enabled' && counts.verification > 0
-                            ? 'bg-blue-50 hover:bg-blue-100 text-blue-800 border-blue-300'
+                            ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
                             : readiness === 'enabled'
-                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
+                            ? 'bg-blue-50 hover:bg-blue-100 text-blue-900 border-blue-300'
                             : 'bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border-slate-300 hover:border-blue-400'
                         }`}
                         title={
                           needsVerify
                             ? MOP2_VERIFY_CLOSURE_EXPLANATION
                             : readiness === 'blocked'
-                            ? `CTO bloqueada: ${counts.pending} reparo(s) en PENDIENTE (${counts.total} totales). Haz clic para ver o gestionar.`
+                            ? `PENDIENTE: ${counts.pending} reparo(s) en estado PENDIENTE (${counts.total} totales). Haz clic para ver o gestionar.`
                             : readiness === 'enabled'
-                            ? `CTO habilitada para trabajar: ${counts.verification} en VERIFICACIÓN RESUELTO, ${counts.closed} FINALIZADO(s). Haz clic para ver.`
-                            : 'Sin reparos asociados. Disponible según sus actividades.'
+                            ? `VERIFICACIÓN RESUELTO: todos los reparos asociados están en VERIFICACIÓN RESUELTO o FINALIZADO (${counts.total} totales). Haz clic para ver.`
+                            : 'DISPONIBLE: sin reparos asociados.'
                         }
                       >
                         <Wrench
@@ -313,11 +309,9 @@ export function Mop2Table({
                             needsVerify
                               ? 'text-amber-700'
                               : readiness === 'blocked'
-                              ? 'text-rose-600'
-                              : readiness === 'enabled' && counts.verification > 0
-                              ? 'text-blue-600'
+                              ? 'text-amber-700'
                               : readiness === 'enabled'
-                              ? 'text-emerald-600'
+                              ? 'text-blue-600'
                               : 'text-slate-500'
                           }`}
                         />
@@ -327,11 +321,9 @@ export function Mop2Table({
                             needsVerify
                               ? 'bg-amber-600 text-white'
                               : readiness === 'blocked'
-                              ? 'bg-rose-600 text-white'
-                              : readiness === 'enabled' && counts.verification > 0
-                              ? 'bg-blue-600 text-white'
+                              ? 'bg-amber-600 text-white'
                               : readiness === 'enabled'
-                              ? 'bg-emerald-600 text-white'
+                              ? 'bg-blue-600 text-white'
                               : 'bg-slate-200 text-slate-700'
                           }`}
                         >
@@ -347,38 +339,32 @@ export function Mop2Table({
                         )}
                       </button>
 
-                      {/* Indicador de habilitación operativa (Bloqueada / Habilitada / Disponible) */}
+                      {/* Estado consolidado reutilizando la nomenclatura de Reparos */}
                       <div className="flex flex-wrap items-center gap-1">
+                        {readiness === 'available' && (
+                          <span
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                            title="Sin reparos asociados. Disponible según sus actividades de instalación y certificación."
+                          >
+                            DISPONIBLE
+                          </span>
+                        )}
+
                         {readiness === 'blocked' && (
                           <span
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300 text-[10px] font-bold uppercase tracking-wide whitespace-nowrap"
-                            title={`CTO bloqueada por ${counts.pending} reparo(s) en PENDIENTE. No habilitada para retomar actividades.`}
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold uppercase tracking-wide whitespace-nowrap"
+                            title={`Tiene ${counts.pending} reparo(s) en estado PENDIENTE.`}
                           >
-                            <Lock className="h-2.5 w-2.5 shrink-0" />
-                            <span>Bloqueada</span>
+                            PENDIENTE
                           </span>
                         )}
 
                         {readiness === 'enabled' && (
                           <span
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-bold uppercase tracking-wide whitespace-nowrap"
-                            title={
-                              counts.verification > 0
-                                ? 'Actividad habilitada: todos los reparos asociados están en VERIFICACIÓN RESUELTO o FINALIZADO. Puede retomar instalación/certificación.'
-                                : 'Actividad habilitada: reparos asociados finalizados. Puede continuar instalación/certificación.'
-                            }
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-300 text-[10px] font-bold uppercase tracking-wide whitespace-nowrap"
+                            title="Todos los reparos asociados están en VERIFICACIÓN RESUELTO o FINALIZADO. Puede retomar instalación y/o certificación."
                           >
-                            <CheckCircle2 className="h-2.5 w-2.5 shrink-0 text-emerald-700" />
-                            <span>Habilitada</span>
-                          </span>
-                        )}
-
-                        {readiness === 'available' && (
-                          <span
-                            className="inline-flex items-center text-[10px] font-medium text-slate-500 px-1"
-                            title="Sin reparos asociados. Disponible según sus actividades de instalación y certificación."
-                          >
-                            Disponible
+                            VERIFICACIÓN RESUELTO
                           </span>
                         )}
 

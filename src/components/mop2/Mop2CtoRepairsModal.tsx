@@ -23,7 +23,6 @@ import {
   Layers,
   Link2,
   Loader2,
-  Lock,
   MessageSquare,
   Plus,
   Search,
@@ -354,61 +353,59 @@ export function Mop2CtoRepairsModal({
             <span className="bg-white border border-slate-300 px-2 py-0.5 rounded text-slate-700 font-bold">
               Total: {repairs.length}
             </span>
-            <span className="bg-rose-50 border border-rose-200 px-2 py-0.5 rounded text-rose-900 font-bold">
+            <span className="bg-amber-50 border border-amber-300 px-2 py-0.5 rounded text-amber-900 font-bold">
               Pendientes: {pendingCount}
             </span>
-            <span className="bg-blue-50 border border-blue-200 px-2 py-0.5 rounded text-blue-900 font-bold">
+            <span className="bg-blue-50 border border-blue-300 px-2 py-0.5 rounded text-blue-900 font-bold">
               Verif. Resuelto: {verificationCount}
             </span>
-            <span className="bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded text-emerald-900 font-bold">
+            <span className="bg-slate-100 border border-slate-300 px-2 py-0.5 rounded text-slate-700 font-bold">
               Finalizados: {closedCount}
             </span>
           </div>
         </div>
 
-        {/* Indicador de habilitación operativa en tiempo real */}
+        {/* Estado consolidado en tiempo real con la misma nomenclatura de Reparos */}
         {!isLoading && (
           <div
-            className={`border-b px-4 py-2 text-xs flex items-start gap-2 shrink-0 ${
+            className={`border-b px-4 py-2 text-xs flex items-center justify-between gap-2 shrink-0 ${
               liveReadiness === 'blocked'
-                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                ? 'bg-amber-50 border-amber-200 text-amber-950'
                 : liveReadiness === 'enabled'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                ? 'bg-blue-50 border-blue-200 text-blue-950'
                 : 'bg-slate-50/70 border-slate-200 text-slate-700'
             }`}
           >
-            {liveReadiness === 'blocked' ? (
-              <>
-                <Lock className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-extrabold uppercase tracking-wide text-[11px]">
-                    CTO BLOQUEADA
-                  </span>{' '}
-                  — Tiene <strong>{pendingCount}</strong> reparo(s) en estado <strong>PENDIENTE</strong>. No está habilitada para retomar sus actividades hasta que pasen a <strong>VERIFICACIÓN RESUELTO</strong> o <strong>FINALIZADO</strong>.
-                </div>
-              </>
-            ) : liveReadiness === 'enabled' ? (
-              <>
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-extrabold uppercase tracking-wide text-[11px]">
-                    ACTIVIDAD HABILITADA
-                  </span>{' '}
-                  — Todos los reparos asociados se encuentran en{' '}
-                  <strong>VERIFICACIÓN RESUELTO</strong> o <strong>FINALIZADO</strong>. La CTO está habilitada para retomar instalación y/o certificación (estas actividades continúan siendo independientes).
-                </div>
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold uppercase tracking-wide text-[11px]">
+            <div className="flex items-center gap-2 flex-wrap">
+              {liveReadiness === 'blocked' ? (
+                <>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold uppercase">
+                    PENDIENTE
+                  </span>
+                  <span>
+                    Tiene <strong>{pendingCount}</strong> reparo(s) en estado <strong>PENDIENTE</strong>. Mientras exista al menos un reparo pendiente, prevalece <strong>PENDIENTE</strong>.
+                  </span>
+                </>
+              ) : liveReadiness === 'enabled' ? (
+                <>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-300 text-[10px] font-bold uppercase">
+                    VERIFICACIÓN RESUELTO
+                  </span>
+                  <span>
+                    Todos los reparos asociados están en <strong>VERIFICACIÓN RESUELTO</strong> o <strong>FINALIZADO</strong>. Puede retomar instalación y/o certificación (estas actividades continúan siendo independientes).
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-semibold uppercase">
                     DISPONIBLE
-                  </span>{' '}
-                  — Sin reparos asociados. Disponible según el estado de sus actividades de instalación y certificación.
-                </div>
-              </>
-            )}
+                  </span>
+                  <span>
+                    Sin reparos asociados. Disponible según el estado de sus actividades de instalación y certificación.
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         )}
 

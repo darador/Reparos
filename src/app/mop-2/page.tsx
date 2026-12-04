@@ -190,8 +190,8 @@ export default function PendienteMop2Page() {
     if (responsable !== 'all') list.push(`Responsable CTO: ${responsable}`);
     if (central !== 'all') list.push(`Central: ${central}`);
     if (activeMetricFilter !== 'all') {
-      if (activeMetricFilter === 'blocked') list.push('Habilitación: Bloqueadas (Pendiente)');
-      if (activeMetricFilter === 'enabled') list.push('Habilitación: Habilitadas (Verif. / Finalizado)');
+      if (activeMetricFilter === 'blocked') list.push('Estado Reparo: PENDIENTE');
+      if (activeMetricFilter === 'enabled') list.push('Estado Reparo: VERIFICACIÓN RESUELTO');
       if (activeMetricFilter === 'with_repairs') list.push('Métrica: Con Reparos Abiertos');
       if (activeMetricFilter === 'verify_closure') list.push('Alerta: VERIFICAR CIERRE');
       if (activeMetricFilter === 'pending_inst') list.push('Métrica: Inst. Pendiente');
