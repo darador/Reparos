@@ -213,3 +213,95 @@ export function getMop2ActionResponsibleText(ev: {
 
   return prev || next;
 }
+
+const COMPOUND_SURNAME_PARTICLES = new Set([
+  'DE',
+  'DEL',
+  'DI',
+  'DA',
+  'LA',
+  'LAS',
+  'LOS',
+  'SAN',
+  'SANTA',
+  'VAN',
+  'VON',
+  'MC',
+  'MAC'
+]);
+
+function normalizeUpperPreserveEnie(text: string): string {
+  return text
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase()
+    .replace(/[ÁÀÄÂ]/g, 'A')
+    .replace(/[ÉÈËÊ]/g, 'E')
+    .replace(/[ÍÌÏÎ]/g, 'I')
+    .replace(/[ÓÒÖÔ]/g, 'O')
+    .replace(/[ÚÙÜÛ]/g, 'U');
+}
+
+function formatPersonNameShort(rawPerson: string): string {
+  const cleaned = rawPerson.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+
+  // Formato con coma: "Apellido(s), Nombre(s)" -> "APELLIDO(S) PRIMER_NOMBRE"
+  if (cleaned.includes(',')) {
+    const [rawSurname, ...rest] = cleaned.split(',');
+    const surname = normalizeUpperPreserveEnie(rawSurname || '');
+    const givenPart = normalizeUpperPreserveEnie(rest.join(' '));
+    const firstGiven = givenPart ? givenPart.split(' ')[0] : '';
+
+    if (surname && firstGiven) return `${surname} ${firstGiven}`;
+    return surname || firstGiven;
+  }
+
+  // Formato sin coma: "APELLIDO(S) NOMBRE(S)"
+  const tokens = normalizeUpperPreserveEnie(cleaned).split(' ').filter(Boolean);
+  if (tokens.length <= 2) {
+    return tokens.join(' ');
+  }
+
+  // Preservar apellidos compuestos con partículas iniciales (DE LIO, DI PASQUO, DE LA CRUZ, SAN MARTIN, etc.)
+  let idx = 0;
+  while (idx < tokens.length - 1 && COMPOUND_SURNAME_PARTICLES.has(tokens[idx])) {
+    idx += 1;
+  }
+
+  const surnameTokens = tokens.slice(0, idx + 1);
+  const firstGiven = tokens[idx + 1];
+  return firstGiven ? `${surnameTokens.join(' ')} ${firstGiven}` : surnameTokens.join(' ');
+}
+
+/**
+ * Formatea únicamente para presentación el nombre de un responsable en Pendiente MOP 2.0
+ * bajo la regla APELLIDO + PRIMER NOMBRE (en mayúsculas, sin alterar datos originales en BD).
+ * Ejemplos:
+ * - "Albanese, Jesus Maria" -> "ALBANESE JESUS"
+ * - "Amigo, Sebastian" -> "AMIGO SEBASTIAN"
+ * - "De Lio, Mariano Jose" -> "DE LIO MARIANO"
+ * - "Obras / DE LIO MARIANO" -> "Obras / DE LIO MARIANO"
+ */
+export function formatMop2ResponsableName(raw?: string | null): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+
+  if (trimmed.includes('→')) {
+    return trimmed
+      .split('→')
+      .map((part) => formatMop2ResponsableName(part))
+      .join(' → ');
+  }
+
+  if (trimmed.includes('/')) {
+    const slashIdx = trimmed.indexOf('/');
+    const prefix = trimmed.slice(0, slashIdx).trim();
+    const person = trimmed.slice(slashIdx + 1).trim();
+    const formattedPerson = formatPersonNameShort(person);
+    return prefix && formattedPerson ? `${prefix} / ${formattedPerson}` : formattedPerson || prefix;
+  }
+
+  return formatPersonNameShort(trimmed);
+}

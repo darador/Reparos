@@ -3,7 +3,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { RepairType } from '@/lib/types/database';
-import { MOP2_FIXED_RESPONSIBLES, MOP2_OTHER_RESPONSIBLE_VALUE } from '@/lib/mop2/rules';
+import {
+  formatMop2ResponsableName,
+  MOP2_FIXED_RESPONSIBLES,
+  MOP2_OTHER_RESPONSIBLE_VALUE
+} from '@/lib/mop2/rules';
 import { Mop2CtoWithCounts, Mop2PolygonOption } from '@/lib/mop2/types';
 import { mop2Service } from '@/lib/mop2/service';
 import {
@@ -125,7 +129,8 @@ export function Mop2BulkRepairModal({
       (c) =>
         c.cto.toLowerCase().includes(q) ||
         (c.pelo || '').toLowerCase().includes(q) ||
-        (c.responsable_cto || '').toLowerCase().includes(q)
+        (c.responsable_cto || '').toLowerCase().includes(q) ||
+        formatMop2ResponsableName(c.responsable_cto).toLowerCase().includes(q)
     );
   }, [polygonCtos, ctoSearch]);
 
@@ -533,8 +538,11 @@ export function Mop2BulkRepairModal({
 
                             <div className="flex items-center gap-2 shrink-0">
                               {c.responsable_cto && (
-                                <span className="text-[10px] bg-slate-100 border border-slate-200 px-1.5 py-0.2 rounded text-slate-700 hidden md:inline">
-                                  {c.responsable_cto}
+                                <span
+                                  className="text-[10px] bg-slate-100 border border-slate-200 px-1.5 py-0.2 rounded text-slate-700 hidden md:inline whitespace-nowrap"
+                                  title={c.responsable_cto}
+                                >
+                                  {formatMop2ResponsableName(c.responsable_cto)}
                                 </span>
                               )}
                               {openRep > 0 && (

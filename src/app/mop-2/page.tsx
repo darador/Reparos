@@ -10,7 +10,7 @@ import { Mop2MetricStrip } from '@/components/mop2/Mop2MetricStrip';
 import { Mop2Table } from '@/components/mop2/Mop2Table';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { getStoredAuthUser } from '@/lib/auth';
-import { MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
+import { formatMop2ResponsableName, MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
 import { mop2Service } from '@/lib/mop2/service';
 import { Mop2BoardCto, Mop2MetricFilterKey, Mop2Metrics } from '@/lib/mop2/types';
 import { createClient as createBrowserClient } from '@/lib/supabase/client';
@@ -187,7 +187,9 @@ export default function PendienteMop2Page() {
     const list: string[] = ['Vista: Pendiente MOP 2.0'];
     if (search.trim()) list.push(`Búsqueda: "${search.trim()}"`);
     if (category !== 'all') list.push(`Pestaña: ${category}`);
-    if (responsable !== 'all') list.push(`Responsable CTO: ${responsable}`);
+    if (responsable !== 'all') {
+      list.push(`Responsable CTO: ${formatMop2ResponsableName(responsable) || responsable}`);
+    }
     if (central !== 'all') list.push(`Central: ${central}`);
     if (activeMetricFilter !== 'all') {
       if (activeMetricFilter === 'blocked') list.push('Estado Reparo: PENDIENTE');
@@ -389,11 +391,14 @@ export default function PendienteMop2Page() {
         onCreated={loadData}
       />
 
-      {/* Modal de Reporte reutilizado */}
+      {/* Modal de Reporte reutilizado (solo presentación de Responsable CTO formateada para MOP 2.0) */}
       <MopReportModal
         isOpen={isReportOpen}
         onClose={() => setIsReportOpen(false)}
-        ctos={reportCtos.length > 0 ? reportCtos : ctos}
+        ctos={(reportCtos.length > 0 ? reportCtos : ctos).map((c) => ({
+          ...c,
+          responsable_cto: c.responsable_cto ? formatMop2ResponsableName(c.responsable_cto) : c.responsable_cto
+        }))}
         activeFilters={getActiveFiltersList()}
         viewMode="vigentes"
       />

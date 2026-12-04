@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { MOP_CATEGORIES } from '@/components/mop/MopFilters';
+import { formatMop2ResponsableName } from '@/lib/mop2/rules';
 import { Layers, RotateCcw, Search } from 'lucide-react';
 
 interface Mop2FiltersProps {
@@ -39,6 +40,15 @@ export function Mop2Filters({
     responsable !== 'all' ||
     central !== 'all' ||
     hasActiveMetricFilter;
+
+  const formattedResponsables = useMemo(() => {
+    return responsablesList
+      .map((raw) => ({
+        raw,
+        label: formatMop2ResponsableName(raw) || raw
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  }, [responsablesList]);
 
   return (
     <div className="bg-white p-3 border border-slate-200 rounded shadow-2xs space-y-2.5 text-xs">
@@ -113,9 +123,9 @@ export function Mop2Filters({
             }`}
           >
             <option value="all">Responsable CTO: Todos</option>
-            {responsablesList.map((resp) => (
-              <option key={resp} value={resp}>
-                {resp}
+            {formattedResponsables.map((item) => (
+              <option key={item.raw} value={item.raw}>
+                {item.label}
               </option>
             ))}
           </select>

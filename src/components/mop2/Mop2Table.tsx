@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { mopService } from '@/lib/mop/service';
-import { MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
+import { formatMop2ResponsableName, MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
 import { Mop2BoardCto } from '@/lib/mop2/types';
 import {
   AlertTriangle,
@@ -244,8 +244,11 @@ export function Mop2Table({
                   {/* 7. Responsable CTO */}
                   <td>
                     {cto.responsable_cto ? (
-                      <span className="font-semibold text-slate-800 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded text-xs">
-                        {cto.responsable_cto}
+                      <span
+                        className="inline-block font-semibold text-slate-800 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded text-xs whitespace-nowrap"
+                        title={cto.responsable_cto}
+                      >
+                        {formatMop2ResponsableName(cto.responsable_cto)}
                       </span>
                     ) : (
                       <span className="text-slate-400 text-xs italic">Sin asignar</span>

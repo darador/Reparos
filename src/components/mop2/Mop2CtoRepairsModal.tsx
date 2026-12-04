@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { RepairType } from '@/lib/types/database';
 import {
   classifyRepairStatusBucket,
+  formatMop2ResponsableName,
   getMop2ActionResponsibleText,
   getMop2ActionTypeMeta,
   MOP2_FIXED_RESPONSIBLES,
@@ -327,7 +328,9 @@ export function Mop2CtoRepairsModal({
               </div>
               <p className="text-[11px] text-slate-400 truncate mt-0.5">
                 Central: {cto.central || '-'} · Pelo: {cto.pelo || '-'} · Responsable CTO:{' '}
-                {cto.responsable_cto || 'Sin asignar'}
+                <span title={cto.responsable_cto || 'Sin asignar'}>
+                  {cto.responsable_cto ? formatMop2ResponsableName(cto.responsable_cto) : 'Sin asignar'}
+                </span>
               </p>
             </div>
           </div>
@@ -643,7 +646,9 @@ export function Mop2CtoRepairsModal({
                                 {latestActionResponsible && (
                                   <span>
                                     Responsable de la acción:{' '}
-                                    <strong className="text-slate-800">{latestActionResponsible}</strong>
+                                    <strong className="text-slate-800" title={latestActionResponsible}>
+                                      {formatMop2ResponsableName(latestActionResponsible)}
+                                    </strong>
                                   </span>
                                 )}
                                 {latestAction.created_by && (
@@ -710,7 +715,9 @@ export function Mop2CtoRepairsModal({
                                           {evResponsible && (
                                             <span>
                                               Responsable de la acción:{' '}
-                                              <strong className="text-slate-700">{evResponsible}</strong>
+                                              <strong className="text-slate-700" title={evResponsible}>
+                                                {formatMop2ResponsableName(evResponsible)}
+                                              </strong>
                                             </span>
                                           )}
                                           {ev.created_by && (
@@ -819,7 +826,9 @@ export function Mop2CtoRepairsModal({
                             <span className="inline-flex items-center gap-1 text-slate-600">
                               <User className="h-3 w-3 text-slate-400 shrink-0" />
                               <span>Responsable actual del reparo:</span>{' '}
-                              <strong className="text-slate-900">{r.responsible_name || 'Sin asignar'}</strong>
+                              <strong className="text-slate-900" title={r.responsible_name || 'Sin asignar'}>
+                                {r.responsible_name ? formatMop2ResponsableName(r.responsible_name) : 'Sin asignar'}
+                              </strong>
                             </span>
                             <span className="text-slate-300">·</span>
                             <span>
@@ -917,7 +926,7 @@ export function Mop2CtoRepairsModal({
                   <div className="bg-white border border-slate-200 rounded p-2">
                     <span className="text-[10px] text-slate-400 block uppercase">Responsable CTO</span>
                     <strong className="text-slate-800 truncate block" title={cto.responsable_cto || 'Sin asignar'}>
-                      {cto.responsable_cto || 'Sin asignar'}
+                      {cto.responsable_cto ? formatMop2ResponsableName(cto.responsable_cto) : 'Sin asignar'}
                     </strong>
                   </div>
                 </div>
@@ -1110,7 +1119,7 @@ export function Mop2CtoRepairsModal({
                           <p className="text-xs text-slate-700 line-clamp-2">{cand.description}</p>
                           <div className="text-[10px] text-slate-400 font-mono">
                             Creado: {formatDateTime(cand.created_at)}
-                            {cand.responsible_name ? ` · Resp: ${cand.responsible_name}` : ''}
+                            {cand.responsible_name ? ` · Resp: ${formatMop2ResponsableName(cand.responsible_name)}` : ''}
                           </div>
                         </div>
 
