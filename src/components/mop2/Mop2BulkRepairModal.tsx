@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { RepairType } from '@/lib/types/database';
+import { MOP2_FIXED_RESPONSIBLES, MOP2_OTHER_RESPONSIBLE_VALUE } from '@/lib/mop2/rules';
 import { Mop2CtoWithCounts, Mop2PolygonOption } from '@/lib/mop2/types';
 import { mop2Service } from '@/lib/mop2/service';
 import {
@@ -14,6 +15,7 @@ import {
   Loader2,
   Search,
   Square,
+  User,
   Wrench,
   X
 } from 'lucide-react';
@@ -42,6 +44,8 @@ export function Mop2BulkRepairModal({
   const [selectedCtoIds, setSelectedCtoIds] = useState<string[]>([]);
 
   const [repairTypeId, setRepairTypeId] = useState<string>('');
+  const [responsibleChoice, setResponsibleChoice] = useState<string>('');
+  const [customResponsibleName, setCustomResponsibleName] = useState<string>('');
   const [observation, setObservation] = useState<string>('');
 
   // Paso de confirmación explícita
@@ -54,6 +58,7 @@ export function Mop2BulkRepairModal({
     sigest: string;
     poligono: string;
     typeName: string;
+    responsibleName: string;
     ctoNumbers: string[];
   } | null>(null);
 
@@ -65,6 +70,8 @@ export function Mop2BulkRepairModal({
     setCtoSearch('');
     setSelectedCtoIds([]);
     setRepairTypeId('');
+    setResponsibleChoice('');
+    setCustomResponsibleName('');
     setObservation('');
     setIsConfirmStep(false);
     setIsSubmitting(false);
@@ -95,7 +102,6 @@ export function Mop2BulkRepairModal({
     setIsConfirmStep(false);
     mop2Service.getActiveCtosByPolygon(selectedPolygon.sigest, selectedPolygon.poligono).then((list) => {
       setPolygonCtos(list);
-      // Seleccionar todas las CTOs vigentes por defecto para facilitar desmarcar excepciones
       setSelectedCtoIds(list.map((c) => c.id));
       setIsLoadingCtos(false);
     });
@@ -143,6 +149,10 @@ export function Mop2BulkRepairModal({
 
   const selectedCtoObjects = polygonCtos.filter((c) => selectedCtoIds.includes(c.id));
   const selectedTypeObj = repairTypes.find((t) => t.id === repairTypeId);
+  const resolvedResponsibleLabel =
+    responsibleChoice === MOP2_OTHER_RESPONSIBLE_VALUE
+      ? customResponsibleName.trim()
+      : responsibleChoice;
 
   const handleGoToConfirm = (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,8 +169,16 @@ export function Mop2BulkRepairModal({
       setErrorMsg('Debe seleccionar el Tipo de Reparo.');
       return;
     }
+    if (!responsibleChoice) {
+      setErrorMsg('Debe seleccionar un Responsable del reparo.');
+      return;
+    }
+    if (responsibleChoice === MOP2_OTHER_RESPONSIBLE_VALUE && !customResponsibleName.trim()) {
+      setErrorMsg('Debe ingresar el nombre del responsable personalizado.');
+      return;
+    }
     if (!observation.trim()) {
-      setErrorMsg('Debe ingresar la observación única para el reparo.');
+      setErrorMsg('Debe ingresar la descripción única para el reparo.');
       return;
     }
     setIsConfirmStep(true);
@@ -175,7 +193,10 @@ export function Mop2BulkRepairModal({
       ctoIds: selectedCtoIds,
       repairTypeId,
       observation: observation.trim(),
-      linkType: selectedCtoIds.length === 1 ? 'individual' : 'masiva'
+      linkType: selectedCtoIds.length === 1 ? 'individual' : 'masiva',
+      responsibleChoice,
+      customResponsibleName:
+        responsibleChoice === MOP2_OTHER_RESPONSIBLE_VALUE ? customResponsibleName.trim() : undefined
     });
 
     setIsSubmitting(false);
@@ -192,6 +213,7 @@ export function Mop2BulkRepairModal({
       sigest: selectedPolygon.sigest,
       poligono: selectedPolygon.poligono,
       typeName: selectedTypeObj?.name || 'Reparo',
+      responsibleName: res.responsibleName || resolvedResponsibleLabel,
       ctoNumbers: selectedCtoObjects.map((c) => c.cto)
     });
     onCreated();
@@ -211,7 +233,7 @@ export function Mop2BulkRepairModal({
                 Crear Reparo Masivo — Múltiples CTOs
               </h2>
               <p className="text-[11px] text-slate-400">
-                Genera un único reparo en el módulo Reparos y lo vincula transaccionalmente a todas las CTOs afectadas.
+                Genera un único reparo con un responsable común en el módulo Reparos y lo vincula transaccionalmente a todas las CTOs afectadas.
               </p>
             </div>
           </div>
@@ -247,8 +269,9 @@ export function Mop2BulkRepairModal({
                     Se creó <strong>1 único reparo</strong> en el módulo <strong>Reparos</strong> para{' '}
                     <span className="font-mono font-bold">
                       SIGEST {createdResult.sigest} / Polígono {createdResult.poligono}
-                    </span>{' '}
-                    y se vinculó a <strong>{createdResult.linkedCount} CTO(s)</strong>.
+                    </span>
+                    , asignado a <strong>{createdResult.responsibleName}</strong> y vinculado a{' '}
+                    <strong>{createdResult.linkedCount} CTO(s)</strong>.
                   </p>
                 </div>
               </div>
@@ -295,11 +318,11 @@ export function Mop2BulkRepairModal({
                   <span>Confirmación de Operación Masiva Transaccional</span>
                 </p>
                 <p className="text-[11px] text-amber-900">
-                  Verifique los datos antes de confirmar. Se generará <strong>un único reparo</strong> en el módulo Reparos (estado <strong>PENDIENTE</strong>, sin responsable asignado) y se relacionará con las <strong>{selectedCtoIds.length} CTO(s)</strong> indicadas. La observación pertenece al reparo principal y no se duplicará.
+                  Verifique los datos antes de confirmar. Se generará <strong>un único reparo</strong> en el módulo Reparos (estado <strong>PENDIENTE</strong>), asignado a <strong>{resolvedResponsibleLabel}</strong> y relacionado con las <strong>{selectedCtoIds.length} CTO(s)</strong> indicadas.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
                 <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
                   <span className="text-[10px] text-slate-400 uppercase block">Proyecto</span>
                   <strong className="font-mono text-slate-900">
@@ -315,6 +338,14 @@ export function Mop2BulkRepairModal({
                   <strong className="text-slate-900">{selectedTypeObj?.name || '-'}</strong>
                 </div>
 
+                <div className="bg-blue-50/70 border border-blue-200 rounded p-2.5">
+                  <span className="text-[10px] text-blue-700 uppercase font-bold flex items-center gap-1">
+                    <User className="h-3 w-3" />
+                    <span>Responsable del reparo</span>
+                  </span>
+                  <strong className="text-slate-900 mt-0.5 block">{resolvedResponsibleLabel}</strong>
+                </div>
+
                 <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
                   <span className="text-[10px] text-slate-400 uppercase block">CTOs afectadas</span>
                   <strong className="font-mono text-blue-700 text-sm">
@@ -324,7 +355,7 @@ export function Mop2BulkRepairModal({
               </div>
 
               <div className="space-y-1">
-                <span className="text-[11px] font-bold text-slate-600 uppercase">Observación única del reparo:</span>
+                <span className="text-[11px] font-bold text-slate-600 uppercase">Descripción única del reparo:</span>
                 <div className="bg-blue-50/50 border border-blue-200 rounded p-2.5 text-xs text-slate-900 whitespace-pre-wrap">
                   {observation.trim()}
                 </div>
@@ -473,7 +504,7 @@ export function Mop2BulkRepairModal({
                       <span>Cargando CTOs vigentes del polígono...</span>
                     </div>
                   ) : (
-                    <div className="max-h-52 overflow-y-auto border border-slate-200 rounded divide-y divide-slate-100">
+                    <div className="max-h-48 overflow-y-auto border border-slate-200 rounded divide-y divide-slate-100">
                       {filteredCtos.map((c) => {
                         const checked = selectedCtoIds.includes(c.id);
                         const openRep = c.repairCounts?.open || 0;
@@ -520,9 +551,9 @@ export function Mop2BulkRepairModal({
                 </div>
               )}
 
-              {/* Paso 3: Tipo de reparo y Observación única */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-1">
+              {/* Paso 3: Tipo de reparo + Responsable del reparo (obligatorio, junto a la descripción) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     3. Tipo de Reparo <span className="text-red-500">*</span>
                   </label>
@@ -541,19 +572,61 @@ export function Mop2BulkRepairModal({
                   </select>
                 </div>
 
-                <div className="sm:col-span-2">
+                <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    4. Observación Única del Reparo <span className="text-red-500">*</span>
+                    4. Responsable del reparo <span className="text-red-500">*</span>
                   </label>
-                  <textarea
+                  <select
                     required
-                    rows={3}
-                    value={observation}
-                    onChange={(e) => setObservation(e.target.value)}
-                    placeholder="Ej.: HUB sin potencia en cámara 14, afecta todas las CTOs seleccionadas del polígono..."
-                    className="w-full text-xs p-2 border border-slate-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-blue-500"
+                    value={responsibleChoice}
+                    onChange={(e) => {
+                      setResponsibleChoice(e.target.value);
+                      if (e.target.value !== MOP2_OTHER_RESPONSIBLE_VALUE) {
+                        setCustomResponsibleName('');
+                      }
+                    }}
+                    className="w-full text-xs px-3 py-2 border border-slate-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-blue-500"
+                  >
+                    <option value="">-- Seleccionar Responsable --</option>
+                    {MOP2_FIXED_RESPONSIBLES.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                    <option value={MOP2_OTHER_RESPONSIBLE_VALUE}>Otro responsable…</option>
+                  </select>
+                </div>
+              </div>
+
+              {responsibleChoice === MOP2_OTHER_RESPONSIBLE_VALUE && (
+                <div className="bg-blue-50/50 border border-blue-200 rounded p-2.5">
+                  <label className="block text-xs font-bold text-blue-900 mb-1">
+                    Nombre del responsable <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customResponsibleName}
+                    onChange={(e) => setCustomResponsibleName(e.target.value)}
+                    placeholder="Ingrese el nombre del responsable para todo el reparo masivo..."
+                    className="w-full text-xs px-3 py-2 border border-blue-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-blue-500"
                   />
                 </div>
+              )}
+
+              {/* Descripción única */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  5. Descripción Única del Problema <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={observation}
+                  onChange={(e) => setObservation(e.target.value)}
+                  placeholder="Ej.: HUB sin potencia en cámara 14, afecta todas las CTOs seleccionadas del polígono..."
+                  className="w-full text-xs p-2 border border-slate-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-blue-500"
+                />
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">

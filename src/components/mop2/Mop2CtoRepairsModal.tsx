@@ -2,18 +2,26 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { MopCto, RepairType } from '@/lib/types/database';
-import { Mop2ExistingRepairCandidate, Mop2LinkedRepair } from '@/lib/mop2/types';
+import { RepairType } from '@/lib/types/database';
+import {
+  MOP2_FIXED_RESPONSIBLES,
+  MOP2_OTHER_RESPONSIBLE_VALUE,
+  MOP2_VERIFY_CLOSURE_EXPLANATION
+} from '@/lib/mop2/rules';
+import { Mop2BoardCto, Mop2ExistingRepairCandidate, Mop2LinkedRepair } from '@/lib/mop2/types';
 import { mop2Service } from '@/lib/mop2/service';
 import { StatusBadge } from '@/components/shared/Badges';
 import { formatDateTime } from '@/lib/utils';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
+  Edit3,
   ExternalLink,
   Layers,
   Link2,
   Loader2,
+  MessageSquare,
   Plus,
   Search,
   Unlink,
@@ -23,7 +31,7 @@ import {
 } from 'lucide-react';
 
 interface Mop2CtoRepairsModalProps {
-  cto: MopCto | null;
+  cto: Mop2BoardCto | null;
   isOpen: boolean;
   onClose: () => void;
   canEdit: boolean;
@@ -53,8 +61,15 @@ export function Mop2CtoRepairsModal({
   const [confirmUnlinkId, setConfirmUnlinkId] = useState<string | null>(null);
   const [isUnlinking, setIsUnlinking] = useState<boolean>(false);
 
+  // Edición inline de observaciones de un reparo (sin modificar repairs.description)
+  const [editingObsRepairId, setEditingObsRepairId] = useState<string | null>(null);
+  const [editingObsText, setEditingObsText] = useState<string>('');
+  const [isSavingRepairObs, setIsSavingRepairObs] = useState<boolean>(false);
+
   // Formulario simplificado de creación individual
   const [selectedTypeId, setSelectedTypeId] = useState<string>('');
+  const [responsibleChoice, setResponsibleChoice] = useState<string>('');
+  const [customResponsibleName, setCustomResponsibleName] = useState<string>('');
   const [observation, setObservation] = useState<string>('');
   const [isCreating, setIsCreating] = useState<boolean>(false);
 
@@ -98,7 +113,11 @@ export function Mop2CtoRepairsModal({
     setSuccessMsg(null);
     setCreatedRepairId(null);
     setConfirmUnlinkId(null);
+    setEditingObsRepairId(null);
+    setEditingObsText('');
     setSelectedTypeId('');
+    setResponsibleChoice('');
+    setCustomResponsibleName('');
     setObservation('');
     setExistingSearch('');
     setOnlySameProject(true);
@@ -119,6 +138,9 @@ export function Mop2CtoRepairsModal({
     (r) => r.status_category !== 'closed' && r.status_name.toUpperCase() !== 'FINALIZADO'
   ).length;
   const closedCount = repairs.length - openCount;
+  const showVerifyClosureBanner =
+    (cto.isInstCompleted && cto.isCertCompleted && openCount > 0) ||
+    (cto.needsClosureVerification && openCount > 0);
 
   const handleCreateIndividual = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,8 +149,16 @@ export function Mop2CtoRepairsModal({
       setErrorMsg('Seleccione un Tipo de Reparo del catálogo.');
       return;
     }
+    if (!responsibleChoice) {
+      setErrorMsg('Seleccione un Responsable del reparo.');
+      return;
+    }
+    if (responsibleChoice === MOP2_OTHER_RESPONSIBLE_VALUE && !customResponsibleName.trim()) {
+      setErrorMsg('Ingrese el nombre del responsable personalizado.');
+      return;
+    }
     if (!observation.trim()) {
-      setErrorMsg('La observación es obligatoria.');
+      setErrorMsg('La descripción del problema es obligatoria.');
       return;
     }
 
@@ -140,7 +170,10 @@ export function Mop2CtoRepairsModal({
       ctoIds: [cto.id],
       repairTypeId: selectedTypeId,
       observation: observation.trim(),
-      linkType: 'individual'
+      linkType: 'individual',
+      responsibleChoice,
+      customResponsibleName:
+        responsibleChoice === MOP2_OTHER_RESPONSIBLE_VALUE ? customResponsibleName.trim() : undefined
     });
 
     setIsCreating(false);
@@ -152,14 +185,35 @@ export function Mop2CtoRepairsModal({
     }
 
     setSelectedTypeId('');
+    setResponsibleChoice('');
+    setCustomResponsibleName('');
     setObservation('');
     setCreatedRepairId(res.repairId || null);
     setSuccessMsg(
-      `Reparo #${(res.repairId || '').slice(0, 8)} creado en el módulo Reparos y vinculado a la CTO ${cto.cto}.`
+      `Reparo #${(res.repairId || '').slice(0, 8)} creado, asignado a ${res.responsibleName || 'responsable'} y vinculado a la CTO ${cto.cto}.`
     );
     setActiveTab('list');
     await loadCtoRepairs();
     onDataChanged();
+  };
+
+  const handleSaveRepairObs = async (repairId: string) => {
+    if (!canEdit || isSavingRepairObs) return;
+    setIsSavingRepairObs(true);
+    setErrorMsg(null);
+    const res = await mop2Service.updateRepairObservaciones(repairId, editingObsText);
+    setIsSavingRepairObs(false);
+
+    if (!res.success) {
+      setErrorMsg(res.error || 'No se pudo guardar la observación del reparo.');
+      return;
+    }
+
+    setEditingObsRepairId(null);
+    setEditingObsText('');
+    setSuccessMsg('Observaciones del reparo actualizadas sin modificar la descripción original.');
+    setCreatedRepairId(repairId);
+    await loadCtoRepairs();
   };
 
   const handleLinkExisting = async (repairId: string) => {
@@ -182,9 +236,7 @@ export function Mop2CtoRepairsModal({
     }
 
     setCreatedRepairId(repairId);
-    setSuccessMsg(
-      `Reparo #${repairId.slice(0, 8)} vinculado explícitamente a la CTO ${cto.cto}.`
-    );
+    setSuccessMsg(`Reparo #${repairId.slice(0, 8)} vinculado explícitamente a la CTO ${cto.cto}.`);
     await Promise.all([
       loadCtoRepairs(),
       loadExistingCandidates(existingSearch, onlySameProject)
@@ -226,12 +278,16 @@ export function Mop2CtoRepairsModal({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm font-bold tracking-tight">
-                  Reparos de CTO {cto.cto}
-                </h2>
+                <h2 className="text-sm font-bold tracking-tight">Reparos de CTO {cto.cto}</h2>
                 <span className="text-[11px] font-mono bg-slate-800 border border-slate-700 px-2 py-0.5 rounded text-blue-300">
                   SIGEST {cto.sigest} / Polígono {cto.poligono}
                 </span>
+                {showVerifyClosureBanner && (
+                  <span className="inline-flex items-center gap-1 bg-amber-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">
+                    <AlertTriangle className="h-3 w-3" />
+                    <span>VERIFICAR CIERRE</span>
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-slate-400 truncate mt-0.5">
                 Central: {cto.central || '-'} · Pelo: {cto.pelo || '-'} · Responsable CTO:{' '}
@@ -249,17 +305,21 @@ export function Mop2CtoRepairsModal({
           </button>
         </div>
 
-        {/* Franja de actividades secuenciales de la CTO (referencia independiente) */}
+        {/* Franja de actividades secuenciales de la CTO */}
         <div className="bg-slate-50 border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
           <div className="flex flex-wrap items-center gap-3">
             <span>
               <span className="text-slate-500">Instalación TOA:</span>{' '}
-              <strong className="text-slate-800">{cto.instalacion_toa || '-'}</strong>
+              <strong className={cto.isInstCompleted ? 'text-emerald-700' : 'text-slate-800'}>
+                {cto.instalacion_toa || '-'}
+              </strong>
             </span>
             <span className="text-slate-300">|</span>
             <span>
               <span className="text-slate-500">Certificación TOA:</span>{' '}
-              <strong className="text-slate-800">{cto.certificacion_toa || '-'}</strong>
+              <strong className={cto.isCertCompleted ? 'text-emerald-700' : 'text-slate-800'}>
+                {cto.certificacion_toa || '-'}
+              </strong>
             </span>
           </div>
 
@@ -275,6 +335,21 @@ export function Mop2CtoRepairsModal({
             </span>
           </div>
         </div>
+
+        {/* Alerta contextual VERIFICAR CIERRE */}
+        {showVerifyClosureBanner && (
+          <div className="bg-amber-50 border-b border-amber-300 px-4 py-2.5 text-xs text-amber-950 flex items-start gap-2.5 shrink-0">
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-extrabold uppercase tracking-wide text-[11px] text-amber-900">
+                VERIFICAR CIERRE — {MOP2_VERIFY_CLOSURE_EXPLANATION}
+              </p>
+              <p className="text-[11px] text-amber-800">
+                Esta alerta operativa no cierra automáticamente el reparo. Verifique en terreno y gestione su finalización desde el circuito habitual del módulo <strong>Reparos</strong>.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Pestañas internas del modal */}
         <div className="flex items-center gap-1 px-4 pt-2 border-b border-slate-200 bg-white shrink-0">
@@ -341,7 +416,7 @@ export function Mop2CtoRepairsModal({
               <div>
                 <p className="font-bold">Migración SQL pendiente en Supabase</p>
                 <p className="mt-0.5">
-                  Ejecute <code className="font-mono bg-amber-100 px-1 rounded">supabase/migration_add_mop2_repair_links.sql</code> en el SQL Editor de Supabase para habilitar las relaciones N:M y la creación transaccional.
+                  Ejecute <code className="font-mono bg-amber-100 px-1 rounded">supabase/migration_add_mop2_repair_links.sql</code> en el SQL Editor de Supabase.
                 </p>
               </div>
             </div>
@@ -375,6 +450,16 @@ export function Mop2CtoRepairsModal({
           {/* TAB 1: LISTADO DE REPAROS ASOCIADOS */}
           {activeTab === 'list' && (
             <div className="space-y-2.5">
+              {cto.observacion && (
+                <div className="bg-slate-50 border border-slate-200 rounded px-3 py-2 text-xs text-slate-700 flex items-start gap-2">
+                  <MessageSquare className="h-3.5 w-3.5 text-slate-500 mt-0.5 shrink-0" />
+                  <div>
+                    <span className="font-bold text-slate-800">Observación de la CTO:</span>{' '}
+                    <span>{cto.observacion}</span>
+                  </div>
+                </div>
+              )}
+
               {isLoading ? (
                 <div className="py-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
@@ -414,11 +499,12 @@ export function Mop2CtoRepairsModal({
                 repairs.map((r) => {
                   const isMassive = r.link_type === 'masiva' || r.linked_ctos_count > 1;
                   const isConfirmingUnlink = confirmUnlinkId === r.repair_id;
+                  const isEditingThisObs = editingObsRepairId === r.repair_id;
 
                   return (
                     <div
                       key={r.link_id}
-                      className="border border-slate-200 rounded-md p-3 bg-white hover:border-slate-300 transition-colors space-y-2 shadow-2xs"
+                      className="border border-slate-200 rounded-md p-3 bg-white hover:border-slate-300 transition-colors space-y-2.5 shadow-2xs"
                     >
                       {/* Fila superior: ID, Tipo, Estado real, Badge Individual/Masivo */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -433,7 +519,7 @@ export function Mop2CtoRepairsModal({
                           {isMassive ? (
                             <span
                               className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded"
-                              title="Reparo compartido entre múltiples CTOs"
+                              title="Reparo masivo compartido entre múltiples CTOs"
                             >
                               <Layers className="h-3 w-3 text-blue-600" />
                               <span>Masivo ({r.linked_ctos_count} CTOs)</span>
@@ -455,17 +541,86 @@ export function Mop2CtoRepairsModal({
                         </Link>
                       </div>
 
-                      {/* Observación / Descripción principal del reparo */}
-                      <p className="text-xs text-slate-800 bg-slate-50 border border-slate-200/70 rounded p-2 whitespace-pre-wrap leading-relaxed">
-                        {r.description}
-                      </p>
+                      {/* Descripción original del problema */}
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                          Descripción del problema
+                        </span>
+                        <p className="text-xs text-slate-900 bg-slate-50 border border-slate-200/80 rounded p-2 whitespace-pre-wrap leading-relaxed font-medium">
+                          {r.description}
+                        </p>
+                      </div>
+
+                      {/* Observaciones del reparo (independiente de la descripción original) */}
+                      <div className="bg-slate-50/70 border border-slate-200/70 rounded p-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                            <MessageSquare className="h-3 w-3 text-slate-400" />
+                            <span>Observaciones / Avances del reparo</span>
+                          </span>
+                          {canEdit && !isEditingThisObs && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingObsRepairId(r.repair_id);
+                                setEditingObsText(r.observaciones || '');
+                              }}
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                              <span>{r.observaciones ? 'Editar observación' : 'Agregar observación'}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {isEditingThisObs ? (
+                          <div className="space-y-1.5">
+                            <textarea
+                              rows={2}
+                              value={editingObsText}
+                              onChange={(e) => setEditingObsText(e.target.value)}
+                              placeholder="Aclaraciones o avances sobre la resolución (no modifica la descripción original)..."
+                              className="w-full text-xs p-2 border border-blue-300 rounded bg-white focus:ring-1 focus:ring-blue-500"
+                            />
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isSavingRepairObs}
+                                onClick={() => {
+                                  setEditingObsRepairId(null);
+                                  setEditingObsText('');
+                                }}
+                                className="px-2 py-1 text-[11px] text-slate-600 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSavingRepairObs}
+                                onClick={() => handleSaveRepairObs(r.repair_id)}
+                                className="px-2.5 py-1 text-[11px] font-bold text-white bg-blue-600 hover:bg-blue-700 rounded cursor-pointer disabled:opacity-50"
+                              >
+                                {isSavingRepairObs ? 'Guardando...' : 'Guardar Observación'}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p
+                            className={`text-xs ${
+                              r.observaciones ? 'text-slate-700 whitespace-pre-wrap' : 'text-slate-400 italic'
+                            }`}
+                          >
+                            {r.observaciones || 'Sin observaciones adicionales registradas.'}
+                          </p>
+                        )}
+                      </div>
 
                       {/* Si es un reparo masivo/compartido, mostrar CTOs afectadas */}
                       {r.linked_ctos_count > 1 && (
                         <div className="bg-blue-50/40 border border-blue-200/70 rounded p-2 space-y-1">
                           <span className="text-[10px] font-bold text-blue-900 uppercase tracking-wider flex items-center gap-1">
                             <Layers className="h-3 w-3 text-blue-600" />
-                            <span>CTOs vinculadas a este mismo reparo ({r.linked_ctos_count}):</span>
+                            <span>CTOs asociadas a este reparo masivo ({r.linked_ctos_count}):</span>
                           </span>
                           <div className="flex flex-wrap gap-1">
                             {r.linked_ctos.map((lc) => (
@@ -484,18 +639,16 @@ export function Mop2CtoRepairsModal({
                         </div>
                       )}
 
-                      {/* Metadatos y acción de desvinculación */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px] text-slate-500">
+                      {/* Metadatos (Responsable asignado destacado + fechas + desvinculación) */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[11px] text-slate-500">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className="inline-flex items-center gap-1 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded text-slate-800">
+                            <User className="h-3 w-3 text-blue-600" />
+                            <span className="text-slate-500">Responsable:</span>{' '}
+                            <strong>{r.responsible_name || 'Sin asignar'}</strong>
+                          </span>
                           <span>
                             Creado: <strong className="font-mono text-slate-700">{formatDateTime(r.created_at)}</strong>
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <User className="h-3 w-3 text-slate-400" />
-                            <span>Resp. Reparo:</span>{' '}
-                            <strong className="text-slate-700">
-                              {r.responsible_name || 'Sin asignar'}
-                            </strong>
                           </span>
                           <span>
                             Vinculado por: <strong className="text-slate-700">{r.linked_by}</strong>
@@ -547,7 +700,7 @@ export function Mop2CtoRepairsModal({
             </div>
           )}
 
-          {/* TAB 2: FORMULARIO SIMPLIFICADO DE CREACIÓN INDIVIDUAL */}
+          {/* TAB 2: FORMULARIO DE CREACIÓN INDIVIDUAL CON RESPONSABLE OBLIGATORIO */}
           {activeTab === 'create' && canEdit && (
             <form onSubmit={handleCreateIndividual} className="space-y-4">
               {/* Datos automáticos de la CTO */}
@@ -575,36 +728,79 @@ export function Mop2CtoRepairsModal({
                     </strong>
                   </div>
                 </div>
-                <p className="text-[11px] text-slate-500">
-                  El reparo se registrará en el módulo <strong>Reparos</strong> en estado <strong>PENDIENTE</strong> y sin responsable de resolución asignado, listo para su derivación habitual.
-                </p>
               </div>
 
-              {/* Tipo de reparo (catálogo oficial) */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Tipo de Reparo <span className="text-red-500">*</span>
-                </label>
-                <select
-                  required
-                  disabled={isCreating}
-                  value={selectedTypeId}
-                  onChange={(e) => setSelectedTypeId(e.target.value)}
-                  className="w-full text-xs px-3 py-2 border border-slate-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-blue-500"
-                >
-                  <option value="">-- Seleccionar Tipo de Reparo --</option>
-                  {repairTypes.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
+              {/* Tipo de reparo + Responsable del reparo (obligatorio, cerca de descripción) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Tipo de Reparo <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    required
+                    disabled={isCreating}
+                    value={selectedTypeId}
+                    onChange={(e) => setSelectedTypeId(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-blue-500"
+                  >
+                    <option value="">-- Seleccionar Tipo de Reparo --</option>
+                    {repairTypes.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Responsable del reparo <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    required
+                    disabled={isCreating}
+                    value={responsibleChoice}
+                    onChange={(e) => {
+                      setResponsibleChoice(e.target.value);
+                      if (e.target.value !== MOP2_OTHER_RESPONSIBLE_VALUE) {
+                        setCustomResponsibleName('');
+                      }
+                    }}
+                    className="w-full text-xs px-3 py-2 border border-slate-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-blue-500"
+                  >
+                    <option value="">-- Seleccionar Responsable --</option>
+                    {MOP2_FIXED_RESPONSIBLES.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                    <option value={MOP2_OTHER_RESPONSIBLE_VALUE}>Otro responsable…</option>
+                  </select>
+                </div>
               </div>
 
-              {/* Observación obligatoria */}
+              {/* Campo obligatorio para "Otro responsable…" */}
+              {responsibleChoice === MOP2_OTHER_RESPONSIBLE_VALUE && (
+                <div className="bg-blue-50/50 border border-blue-200 rounded p-2.5">
+                  <label className="block text-xs font-bold text-blue-900 mb-1">
+                    Nombre del responsable <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    disabled={isCreating}
+                    value={customResponsibleName}
+                    onChange={(e) => setCustomResponsibleName(e.target.value)}
+                    placeholder="Ingrese el nombre del responsable a asignar..."
+                    className="w-full text-xs px-3 py-2 border border-blue-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-blue-500"
+                  />
+                </div>
+              )}
+
+              {/* Descripción del problema (obligatoria -> repairs.description) */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Observación / Detalle del problema <span className="text-red-500">*</span>
+                  Descripción del problema <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   required
@@ -612,7 +808,7 @@ export function Mop2CtoRepairsModal({
                   disabled={isCreating}
                   value={observation}
                   onChange={(e) => setObservation(e.target.value)}
-                  placeholder={`Describa el inconveniente que afecta la CTO ${cto.cto} (se guardará como descripción principal del reparo)...`}
+                  placeholder={`Describa el inconveniente que afecta la CTO ${cto.cto} (se guardará como descripción original del reparo)...`}
                   className="w-full text-xs p-2.5 border border-slate-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-blue-500"
                 />
               </div>

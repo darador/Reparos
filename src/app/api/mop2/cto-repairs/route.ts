@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
     const [repairsRes, typesRes, statusesRes, respRes, allLinksForRepairsRes] = await Promise.all([
       supabase
         .from('repairs')
-        .select('id, project_id, repair_type_id, description, priority, current_responsible_id, current_status_id, fecha_informado, created_at, created_by')
+        .select('id, project_id, repair_type_id, description, observaciones, priority, current_responsible_id, current_status_id, fecha_informado, created_at, created_by')
         .in('id', repairIds),
       supabase.from('repair_types').select('id, name'),
       supabase.from('repair_statuses').select('id, name, category'),
@@ -135,6 +135,7 @@ export async function GET(request: NextRequest) {
         linked_at: link.linked_at,
         linked_by: link.linked_by,
         description: r.description,
+        observaciones: r.observaciones || null,
         priority: r.priority || 'Normal',
         created_at: r.created_at,
         fecha_informado: r.fecha_informado || r.created_at,
@@ -144,6 +145,7 @@ export async function GET(request: NextRequest) {
         status_id: r.current_status_id,
         status_name: st.name,
         status_category: st.category,
+        responsible_id: r.current_responsible_id || null,
         responsible_name: r.current_responsible_id ? respMap.get(r.current_responsible_id) || null : null,
         project_id: r.project_id,
         project_sigest: proj?.sigest || null,

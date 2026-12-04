@@ -20,6 +20,7 @@ export interface Mop2LinkedRepair {
   linked_by: string;
   // Datos consultados en tiempo real desde public.repairs y catálogos originales
   description: string;
+  observaciones?: string | null;
   priority: RepairPriority;
   created_at: string;
   fecha_informado: string;
@@ -29,6 +30,7 @@ export interface Mop2LinkedRepair {
   status_id: string;
   status_name: string;
   status_category: StatusCategory;
+  responsible_id?: string | null;
   responsible_name?: string | null;
   project_id: string;
   project_sigest?: string | null;
@@ -45,6 +47,28 @@ export interface Mop2CtoRepairCount {
   hasMassive: boolean;
 }
 
+export interface Mop2BoardCto extends MopCto {
+  repairCounts: Mop2CtoRepairCount;
+  needsClosureVerification: boolean;
+  isInstCompleted: boolean;
+  isCertCompleted: boolean;
+}
+
+export interface Mop2Metrics {
+  total: number;
+  withOpenRepairs: number;
+  verifyClosure: number;
+  pendingInstallation: number;
+  pendingCertification: number;
+}
+
+export type Mop2MetricFilterKey =
+  | 'all'
+  | 'with_repairs'
+  | 'verify_closure'
+  | 'pending_inst'
+  | 'pending_cert';
+
 export interface Mop2ExistingRepairCandidate {
   id: string;
   project_id: string;
@@ -52,6 +76,7 @@ export interface Mop2ExistingRepairCandidate {
   poligono: string;
   central?: string | null;
   description: string;
+  observaciones?: string | null;
   priority: RepairPriority;
   repair_type_name: string;
   status_name: string;
@@ -69,6 +94,8 @@ export interface CreateMop2RepairPayload {
   repairTypeId: string;
   observation: string;
   linkType: 'individual' | 'masiva';
+  responsibleChoice: string;
+  customResponsibleName?: string;
 }
 
 export interface CreateMop2RepairResult {
@@ -76,6 +103,8 @@ export interface CreateMop2RepairResult {
   repairId?: string;
   projectId?: string;
   linkedCount?: number;
+  responsibleId?: string;
+  responsibleName?: string;
   error?: string;
   migrationPending?: boolean;
 }
@@ -96,6 +125,7 @@ export interface Mop2PolygonOption {
 
 export interface Mop2CtoWithCounts extends MopCto {
   repairCounts?: Mop2CtoRepairCount;
+  needsClosureVerification?: boolean;
 }
 
 export type Mop2CatalogData = {

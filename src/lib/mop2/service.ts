@@ -1,22 +1,116 @@
 import { INITIAL_REPAIR_TYPES } from '@/lib/constants/initial-data';
+import { evaluateMop2CtoPermanence } from '@/lib/mop2/rules';
 import {
   CreateMop2RepairPayload,
   CreateMop2RepairResult,
   LinkExistingRepairPayload,
+  Mop2BoardCto,
   Mop2CtoRepairCount,
   Mop2CtoWithCounts,
   Mop2ExistingRepairCandidate,
   Mop2LinkedRepair,
+  Mop2MetricFilterKey,
+  Mop2Metrics,
   Mop2PolygonOption
 } from '@/lib/mop2/types';
 import { repository } from '@/lib/store/repository';
 import { createClient } from '@/lib/supabase/client';
 import { MopCto, RepairType } from '@/lib/types/database';
 
+export interface GetMop2BoardParams {
+  categoria?: string;
+  responsable?: string;
+  central?: string;
+  search?: string;
+  metricFilter?: Mop2MetricFilterKey;
+  page?: number;
+  pageSize?: number;
+  sortColumn?: string;
+  sortDirection?: 'asc' | 'desc';
+}
+
+export interface GetMop2BoardResult {
+  data: Mop2BoardCto[];
+  total: number;
+  metrics: Mop2Metrics;
+  filterOptions: { responsables: string[]; centrales: string[] };
+  lastImportDate: string | null;
+  migrationPending: boolean;
+  error?: string;
+}
+
 class Mop2Service {
   /**
-   * Obtiene el resumen de cantidad de reparos (totales, abiertos, finalizados, masivos)
-   * para un lote de CTOs visibles en tabla.
+   * Obtiene el tablero de Pendiente MOP 2.0 aplicando la regla de permanencia
+   * y el indicador operativo VERIFICAR CIERRE desde el servidor.
+   */
+  async getMop2BoardCtos(params: GetMop2BoardParams = {}): Promise<GetMop2BoardResult> {
+    const sp = new URLSearchParams();
+    if (params.categoria && params.categoria !== 'all') sp.set('categoria', params.categoria);
+    if (params.responsable && params.responsable !== 'all') sp.set('responsable', params.responsable);
+    if (params.central && params.central !== 'all') sp.set('central', params.central);
+    if (params.search && params.search.trim()) sp.set('search', params.search.trim());
+    if (params.metricFilter && params.metricFilter !== 'all') sp.set('metricFilter', params.metricFilter);
+    if (params.page) sp.set('page', String(params.page));
+    if (params.pageSize) sp.set('pageSize', String(params.pageSize));
+    if (params.sortColumn) sp.set('sortColumn', params.sortColumn);
+    if (params.sortDirection) sp.set('sortDirection', params.sortDirection);
+
+    try {
+      const res = await fetch(`/api/mop2/ctos?${sp.toString()}`, { cache: 'no-store' });
+      const json = await res.json();
+      if (!res.ok) {
+        return {
+          data: [],
+          total: 0,
+          metrics: {
+            total: 0,
+            withOpenRepairs: 0,
+            verifyClosure: 0,
+            pendingInstallation: 0,
+            pendingCertification: 0
+          },
+          filterOptions: { responsables: [], centrales: [] },
+          lastImportDate: null,
+          migrationPending: Boolean(json.migrationPending),
+          error: json.error || 'Error al cargar Pendiente MOP 2.0.'
+        };
+      }
+      return {
+        data: json.data || [],
+        total: json.total || 0,
+        metrics: json.metrics || {
+          total: 0,
+          withOpenRepairs: 0,
+          verifyClosure: 0,
+          pendingInstallation: 0,
+          pendingCertification: 0
+        },
+        filterOptions: json.filterOptions || { responsables: [], centrales: [] },
+        lastImportDate: json.lastImportDate || null,
+        migrationPending: Boolean(json.migrationPending)
+      };
+    } catch (err: any) {
+      return {
+        data: [],
+        total: 0,
+        metrics: {
+          total: 0,
+          withOpenRepairs: 0,
+          verifyClosure: 0,
+          pendingInstallation: 0,
+          pendingCertification: 0
+        },
+        filterOptions: { responsables: [], centrales: [] },
+        lastImportDate: null,
+        migrationPending: false,
+        error: err?.message || 'Error de conexión al consultar Pendiente MOP 2.0.'
+      };
+    }
+  }
+
+  /**
+   * Obtiene el resumen de cantidad de reparos para un lote de CTOs.
    */
   async getRepairCountsByCtoIds(
     ctoIds: string[]
@@ -121,7 +215,7 @@ class Mop2Service {
   }
 
   /**
-   * Crea un reparo (individual o masivo) de forma transaccional desde el backend
+   * Crea un reparo (individual o masivo) con responsable obligatorio desde el backend
    * y sincroniza el cache local del módulo Reparos para acceso inmediato.
    */
   async createRepairWithCtoLinks(
@@ -143,7 +237,6 @@ class Mop2Service {
         };
       }
 
-      // Mantener sincronizada la memoria de Reparos sin modificar repository.ts
       try {
         await repository.syncWithSupabase();
       } catch {
@@ -154,12 +247,48 @@ class Mop2Service {
         success: true,
         repairId: json.repairId,
         projectId: json.projectId,
-        linkedCount: json.linkedCount
+        linkedCount: json.linkedCount,
+        responsibleId: json.responsibleId,
+        responsibleName: json.responsibleName
       };
     } catch (err: any) {
       return {
         success: false,
         error: err?.message || 'Error de conexión al crear el reparo.'
+      };
+    }
+  }
+
+  /**
+   * Actualiza exclusivamente las observaciones de un reparo (sin alterar repairs.description).
+   */
+  async updateRepairObservaciones(
+    repairId: string,
+    observaciones: string
+  ): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch('/api/mop2/repairs', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repairId, observaciones })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        return {
+          success: false,
+          error: json.error || 'No se pudieron actualizar las observaciones del reparo.'
+        };
+      }
+      try {
+        await repository.syncWithSupabase();
+      } catch {
+        // Ignore
+      }
+      return { success: true };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Error de conexión al actualizar observaciones.'
       };
     }
   }
@@ -337,10 +466,15 @@ class Mop2Service {
       const { counts } = await this.getRepairCountsByCtoIds(ctos.map((c) => c.id));
 
       return ctos
-        .map((c) => ({
-          ...c,
-          repairCounts: counts[c.id] || { total: 0, open: 0, closed: 0, hasMassive: false }
-        }))
+        .map((c) => {
+          const repairCounts = counts[c.id] || { total: 0, open: 0, closed: 0, hasMassive: false };
+          const ev = evaluateMop2CtoPermanence(c, repairCounts);
+          return {
+            ...c,
+            repairCounts,
+            needsClosureVerification: ev.needsClosureVerification
+          };
+        })
         .sort((a, b) => a.cto.localeCompare(b.cto, 'es', { numeric: true }));
     } catch (err) {
       console.warn('getActiveCtosByPolygon exception:', err);

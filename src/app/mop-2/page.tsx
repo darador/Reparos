@@ -2,21 +2,22 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { MopFilters } from '@/components/mop/MopFilters';
-import { MopMetricFilterKey, MopMetricStrip } from '@/components/mop/MopMetricStrip';
 import { MopReportModal } from '@/components/mop/MopReportModal';
 import { Mop2BulkRepairModal } from '@/components/mop2/Mop2BulkRepairModal';
 import { Mop2CtoRepairsModal } from '@/components/mop2/Mop2CtoRepairsModal';
+import { Mop2Filters } from '@/components/mop2/Mop2Filters';
+import { Mop2MetricStrip } from '@/components/mop2/Mop2MetricStrip';
 import { Mop2Table } from '@/components/mop2/Mop2Table';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { getStoredAuthUser } from '@/lib/auth';
-import { mopService } from '@/lib/mop/service';
+import { MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
 import { mop2Service } from '@/lib/mop2/service';
-import { Mop2CtoRepairCount } from '@/lib/mop2/types';
+import { Mop2BoardCto, Mop2MetricFilterKey, Mop2Metrics } from '@/lib/mop2/types';
 import { createClient as createBrowserClient } from '@/lib/supabase/client';
-import { MopCto, MopMetrics, RepairType } from '@/lib/types/database';
+import { MopCto, RepairType } from '@/lib/types/database';
 import {
   AlertCircle,
+  AlertTriangle,
   CalendarClock,
   FileText,
   GitBranch,
@@ -44,18 +45,16 @@ function formatDateTime(dateStr?: string | null): string {
 }
 
 export default function PendienteMop2Page() {
-  const [ctos, setCtos] = useState<MopCto[]>([]);
-  const [repairCounts, setRepairCounts] = useState<Record<string, Mop2CtoRepairCount>>({});
+  const [ctos, setCtos] = useState<Mop2BoardCto[]>([]);
   const [migrationPending, setMigrationPending] = useState<boolean>(false);
   const [totalRecords, setTotalRecords] = useState<number>(0);
   const [lastImportDate, setLastImportDate] = useState<string | null>(null);
-  const [metrics, setMetrics] = useState<MopMetrics>({
+  const [metrics, setMetrics] = useState<Mop2Metrics>({
     total: 0,
-    pendientes: 0,
-    completadas: 0,
-    conReparo: 0,
-    ausentes: 0,
-    cerradas: 0
+    withOpenRepairs: 0,
+    verifyClosure: 0,
+    pendingInstallation: 0,
+    pendingCertification: 0
   });
   const [filterOptions, setFilterOptions] = useState<{ responsables: string[]; centrales: string[] }>({
     responsables: [],
@@ -65,13 +64,12 @@ export default function PendienteMop2Page() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
 
-  // Filtros (mismo comportamiento que Pendiente MOP)
+  // Filtros (sin filtro de Estado)
   const [search, setSearch] = useState<string>('');
   const [category, setCategory] = useState<string>('all');
   const [responsable, setResponsable] = useState<string>('all');
   const [central, setCentral] = useState<string>('all');
-  const [estado, setEstado] = useState<string>('all');
-  const [activeMetricFilter, setActiveMetricFilter] = useState<MopMetricFilterKey>('all');
+  const [activeMetricFilter, setActiveMetricFilter] = useState<Mop2MetricFilterKey>('all');
 
   // Paginación y ordenamiento
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -80,7 +78,7 @@ export default function PendienteMop2Page() {
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
 
   // Modales específicos de MOP 2.0
-  const [selectedCtoForRepairs, setSelectedCtoForRepairs] = useState<MopCto | null>(null);
+  const [selectedCtoForRepairs, setSelectedCtoForRepairs] = useState<Mop2BoardCto | null>(null);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState<boolean>(false);
 
   // Reporte
@@ -114,36 +112,15 @@ export default function PendienteMop2Page() {
     mop2Service.getRepairTypesCatalog().then(setRepairTypes);
   }, []);
 
-  const refreshRepairCounts = async (ctoList: MopCto[]) => {
-    const ids = ctoList.map((c) => c.id);
-    if (ids.length === 0) {
-      setRepairCounts({});
-      return;
-    }
-    const summary = await mop2Service.getRepairCountsByCtoIds(ids);
-    setRepairCounts(summary.counts);
-    setMigrationPending(summary.migrationPending);
-  };
-
   const loadData = async () => {
     setIsLoading(true);
 
-    let effectiveEstado = estado;
-    if (activeMetricFilter === 'pendientes') {
-      effectiveEstado = 'PENDIENTE';
-    } else if (activeMetricFilter === 'completadas') {
-      effectiveEstado = 'COMPLETADO';
-    } else if (activeMetricFilter === 'con_reparo') {
-      effectiveEstado = 'CON REPARO';
-    }
-
-    const res = await mopService.getMopCtos({
-      viewMode: 'vigentes',
+    const res = await mop2Service.getMop2BoardCtos({
       categoria: category,
       responsable,
       central,
-      estado: effectiveEstado,
       search,
+      metricFilter: activeMetricFilter,
       page: currentPage,
       pageSize,
       sortColumn,
@@ -154,38 +131,35 @@ export default function PendienteMop2Page() {
     setTotalRecords(res.total);
     setMetrics(res.metrics);
     setFilterOptions(res.filterOptions);
+    setMigrationPending(res.migrationPending);
     if (res.lastImportDate) {
       setLastImportDate(res.lastImportDate);
     }
 
-    await refreshRepairCounts(res.data);
+    // Mantener actualizado el objeto seleccionado si el modal está abierto
+    setSelectedCtoForRepairs((prev) => {
+      if (!prev) return null;
+      const updated = res.data.find((item) => item.id === prev.id);
+      return updated || prev;
+    });
+
     setIsLoading(false);
   };
 
   useEffect(() => {
     loadData();
-  }, [category, responsable, central, estado, activeMetricFilter, search, currentPage, pageSize, sortColumn, sortDirection]);
+  }, [category, responsable, central, activeMetricFilter, search, currentPage, pageSize, sortColumn, sortDirection]);
 
   const handleOpenReport = async () => {
     setIsLoadingReport(true);
     setIsReportOpen(true);
 
-    let effectiveEstado = estado;
-    if (activeMetricFilter === 'pendientes') {
-      effectiveEstado = 'PENDIENTE';
-    } else if (activeMetricFilter === 'completadas') {
-      effectiveEstado = 'COMPLETADO';
-    } else if (activeMetricFilter === 'con_reparo') {
-      effectiveEstado = 'CON REPARO';
-    }
-
-    const res = await mopService.getMopCtos({
-      viewMode: 'vigentes',
+    const res = await mop2Service.getMop2BoardCtos({
       categoria: category,
       responsable,
       central,
-      estado: effectiveEstado,
       search,
+      metricFilter: activeMetricFilter,
       page: 1,
       pageSize: 10000,
       sortColumn,
@@ -197,16 +171,16 @@ export default function PendienteMop2Page() {
   };
 
   const getActiveFiltersList = () => {
-    const list: string[] = ['Vista: Pendiente MOP 2.0 (CTOs Vigentes)'];
+    const list: string[] = ['Vista: Pendiente MOP 2.0'];
     if (search.trim()) list.push(`Búsqueda: "${search.trim()}"`);
     if (category !== 'all') list.push(`Pestaña: ${category}`);
-    if (responsable !== 'all') list.push(`Responsable: ${responsable}`);
+    if (responsable !== 'all') list.push(`Responsable CTO: ${responsable}`);
     if (central !== 'all') list.push(`Central: ${central}`);
-    if (estado !== 'all') list.push(`Estado: ${estado}`);
     if (activeMetricFilter !== 'all') {
-      if (activeMetricFilter === 'pendientes') list.push('Métrica: Pendientes');
-      if (activeMetricFilter === 'completadas') list.push('Métrica: Completadas');
-      if (activeMetricFilter === 'con_reparo') list.push('Métrica: Con Reparo');
+      if (activeMetricFilter === 'with_repairs') list.push('Métrica: Con Reparos Abiertos');
+      if (activeMetricFilter === 'verify_closure') list.push('Alerta: VERIFICAR CIERRE');
+      if (activeMetricFilter === 'pending_inst') list.push('Métrica: Inst. Pendiente');
+      if (activeMetricFilter === 'pending_cert') list.push('Métrica: Cert. Pendiente');
     }
     return list;
   };
@@ -216,12 +190,11 @@ export default function PendienteMop2Page() {
     setCategory('all');
     setResponsable('all');
     setCentral('all');
-    setEstado('all');
     setActiveMetricFilter('all');
     setCurrentPage(1);
   };
 
-  const handleMetricFilterChange = (filterKey: MopMetricFilterKey) => {
+  const handleMetricFilterChange = (filterKey: Mop2MetricFilterKey) => {
     setActiveMetricFilter(filterKey);
     setCurrentPage(1);
   };
@@ -249,9 +222,17 @@ export default function PendienteMop2Page() {
             <span className="text-[11px] bg-blue-100 text-blue-900 border border-blue-300 px-2 py-0.5 rounded font-mono font-bold">
               v2.0
             </span>
-            <span className="text-[11px] bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded font-mono font-bold">
-              {metrics.pendientes} pendientes
-            </span>
+            {metrics.verifyClosure > 0 && (
+              <button
+                type="button"
+                onClick={() => handleMetricFilterChange('verify_closure')}
+                className="inline-flex items-center gap-1 text-[11px] bg-amber-500 hover:bg-amber-600 text-white px-2 py-0.5 rounded font-bold shadow-2xs transition-colors cursor-pointer"
+                title={MOP2_VERIFY_CLOSURE_EXPLANATION}
+              >
+                <AlertTriangle className="h-3 w-3" />
+                <span>{metrics.verifyClosure} VERIFICAR CIERRE</span>
+              </button>
+            )}
             {lastImportDate && (
               <span
                 className="inline-flex items-center gap-1.5 text-xs bg-slate-50 text-slate-700 border border-slate-300 px-2.5 py-0.5 rounded font-medium shadow-2xs"
@@ -266,12 +247,13 @@ export default function PendienteMop2Page() {
             )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Consulta de CTOs vigentes integradas con el módulo Reparos: creación individual, reparos masivos y trazabilidad N:M sin duplicar procesos.
+            Seguimiento operativo de CTOs con trazabilidad N:M hacia Reparos. Una CTO permanece visible mientras tenga instalación, certificación o reparos pendientes.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
+            type="button"
             onClick={handleOpenReport}
             disabled={isLoadingReport}
             className="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1.5 rounded font-semibold border border-slate-300 shadow-2xs transition-colors cursor-pointer"
@@ -303,33 +285,28 @@ export default function PendienteMop2Page() {
         </div>
       </div>
 
-      {/* Aviso no bloqueante si falta ejecutar la migración SQL en Supabase */}
+      {/* Aviso si falta ejecutar la migración SQL */}
       {migrationPending && (
         <div className="bg-amber-50 border border-amber-300 text-amber-950 rounded p-3 text-xs flex items-start gap-2.5">
           <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
           <div>
             <p className="font-bold">Pendiente ejecutar la migración SQL en Supabase</p>
             <p className="text-[11px] text-amber-900 mt-0.5">
-              Para activar el vínculo N:M y la creación transaccional de reparos, ejecute{' '}
-              <code className="font-mono bg-amber-100 px-1 py-0.2 rounded">
-                supabase/migration_add_mop2_repair_links.sql
-              </code>{' '}
-              en el SQL Editor de Supabase. Mientras tanto, la consulta de CTOs sigue completamente operativa.
+              Ejecute <code className="font-mono bg-amber-100 px-1 py-0.2 rounded">supabase/migration_add_mop2_repair_links.sql</code> en Supabase para habilitar las relaciones N:M.
             </p>
           </div>
         </div>
       )}
 
-      {/* KPI Metric Strip (CTOs Vigentes) */}
-      <MopMetricStrip
+      {/* KPI Metric Strip exclusivo de MOP 2.0 (con VERIFICAR CIERRE) */}
+      <Mop2MetricStrip
         metrics={metrics}
         activeFilter={activeMetricFilter}
         onFilterChange={handleMetricFilterChange}
-        viewMode="vigentes"
       />
 
-      {/* Filtros avanzados reutilizados */}
-      <MopFilters
+      {/* Filtros de MOP 2.0 (sin filtro de Estado) */}
+      <Mop2Filters
         search={search}
         onSearchChange={(val) => {
           setSearch(val);
@@ -350,27 +327,21 @@ export default function PendienteMop2Page() {
           setCentral(val);
           setCurrentPage(1);
         }}
-        estado={estado}
-        onEstadoChange={(val) => {
-          setEstado(val);
-          setActiveMetricFilter('all');
-          setCurrentPage(1);
-        }}
         responsablesList={filterOptions.responsables}
         centralesList={filterOptions.centrales}
+        hasActiveMetricFilter={activeMetricFilter !== 'all'}
         onResetFilters={handleResetFilters}
       />
 
-      {/* Tabla Pendiente MOP 2.0 con columna REPAROS */}
+      {/* Tabla Pendiente MOP 2.0 (9 columnas sin Estado + VERIFICAR CIERRE) */}
       {isLoading && ctos.length === 0 ? (
         <LoadingState
           title="Cargando Pendiente MOP 2.0..."
-          message="Consultando CTOs vigentes y vínculos de reparos desde Supabase."
+          message="Evaluando actividades TOA, reparos asociados y alertas de cierre..."
         />
       ) : (
         <Mop2Table
           ctos={ctos}
-          repairCounts={repairCounts}
           totalRecords={totalRecords}
           currentPage={currentPage}
           pageSize={pageSize}
@@ -382,7 +353,6 @@ export default function PendienteMop2Page() {
           onRefresh={loadData}
           onOpenRepairs={(cto) => setSelectedCtoForRepairs(cto)}
           isLoading={isLoading}
-          canEdit={isAuthenticated}
         />
       )}
 
@@ -393,7 +363,7 @@ export default function PendienteMop2Page() {
         onClose={() => setSelectedCtoForRepairs(null)}
         canEdit={isAuthenticated}
         repairTypes={repairTypes}
-        onDataChanged={() => refreshRepairCounts(ctos)}
+        onDataChanged={loadData}
       />
 
       {/* Modal de creación de reparo masivo */}
@@ -401,7 +371,7 @@ export default function PendienteMop2Page() {
         isOpen={isBulkModalOpen}
         onClose={() => setIsBulkModalOpen(false)}
         repairTypes={repairTypes}
-        onCreated={() => refreshRepairCounts(ctos)}
+        onCreated={loadData}
       />
 
       {/* Modal de Reporte reutilizado */}
