@@ -1,7 +1,7 @@
 import { isMigrationMissingError } from '@/lib/mop2/server-auth';
-import { LinkedCtoRef, Mop2LinkedRepair } from '@/lib/mop2/types';
+import { LinkedCtoRef, Mop2LinkedRepair, Mop2RepairActionEvent } from '@/lib/mop2/types';
 import { createClient } from '@/lib/supabase/server';
-import { StatusCategory } from '@/lib/types/database';
+import { EventType, StatusCategory, VerificationResult } from '@/lib/types/database';
 import { NextRequest, NextResponse } from 'next/server';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,8 +43,8 @@ export async function GET(request: NextRequest) {
 
     const repairIds = Array.from(new Set(ctoLinks.map((l: any) => l.repair_id)));
 
-    // 2. Consultar datos reales desde el módulo Reparos + todas las CTOs vinculadas a esos reparos
-    const [repairsRes, typesRes, statusesRes, respRes, allLinksForRepairsRes] = await Promise.all([
+    // 2. Consultar datos reales desde el módulo Reparos + acciones/eventos reales + todas las CTOs vinculadas
+    const [repairsRes, typesRes, statusesRes, respRes, allLinksForRepairsRes, eventsRes] = await Promise.all([
       supabase
         .from('repairs')
         .select('id, project_id, repair_type_id, description, observaciones, priority, current_responsible_id, current_status_id, fecha_informado, created_at, created_by')
@@ -55,11 +55,19 @@ export async function GET(request: NextRequest) {
       supabase
         .from('repair_cto_links')
         .select('repair_id, mop_cto_id')
+        .in('repair_id', repairIds),
+      supabase
+        .from('repair_events')
+        .select('id, repair_id, event_type, previous_responsible_id, new_responsible_id, previous_status_id, new_status_id, verification_result, notes, created_at, created_by')
         .in('repair_id', repairIds)
+        .order('created_at', { ascending: false })
     ]);
 
     if (repairsRes.error) {
       return NextResponse.json({ error: repairsRes.error.message }, { status: 500 });
+    }
+    if (eventsRes.error) {
+      return NextResponse.json({ error: eventsRes.error.message }, { status: 500 });
     }
 
     const repairsList = repairsRes.data || [];
@@ -116,6 +124,32 @@ export async function GET(request: NextRequest) {
       repairPeerCtosMap.get(l.repair_id)!.push(ref);
     });
 
+    const repairEventsMap = new Map<string, Mop2RepairActionEvent[]>();
+    (eventsRes.data || []).forEach((ev: any) => {
+      const prevStatus = ev.previous_status_id ? statusMap.get(ev.previous_status_id) : null;
+      const newStatus = ev.new_status_id ? statusMap.get(ev.new_status_id) : null;
+
+      const mapped: Mop2RepairActionEvent = {
+        id: ev.id,
+        event_type: ev.event_type as EventType,
+        verification_result: (ev.verification_result || null) as VerificationResult | null,
+        notes: ev.notes ?? null,
+        previous_responsible_name: ev.previous_responsible_id ? respMap.get(ev.previous_responsible_id) || null : null,
+        new_responsible_name: ev.new_responsible_id ? respMap.get(ev.new_responsible_id) || null : null,
+        previous_status_name: prevStatus?.name || null,
+        previous_status_category: prevStatus?.category || null,
+        new_status_name: newStatus?.name || null,
+        new_status_category: newStatus?.category || null,
+        created_at: ev.created_at,
+        created_by: ev.created_by || null
+      };
+
+      if (!repairEventsMap.has(ev.repair_id)) {
+        repairEventsMap.set(ev.repair_id, []);
+      }
+      repairEventsMap.get(ev.repair_id)!.push(mapped);
+    });
+
     const result: Mop2LinkedRepair[] = [];
 
     for (const link of ctoLinks) {
@@ -126,6 +160,10 @@ export async function GET(request: NextRequest) {
       const linkedCtos = (repairPeerCtosMap.get(r.id) || []).sort((a, b) =>
         a.cto.localeCompare(b.cto, 'es', { numeric: true })
       );
+      const actionHistory = (repairEventsMap.get(r.id) || []).sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+      const latestAction = actionHistory.find((ev) => ev.event_type !== 'creation') || null;
 
       result.push({
         link_id: link.id,
@@ -151,7 +189,9 @@ export async function GET(request: NextRequest) {
         project_sigest: proj?.sigest || null,
         project_poligono: proj?.poligono || null,
         linked_ctos: linkedCtos,
-        linked_ctos_count: linkedCtos.length
+        linked_ctos_count: linkedCtos.length,
+        latest_action: latestAction,
+        action_history: actionHistory
       });
     }
 

@@ -1,5 +1,5 @@
 import { Mop2ActivityReadiness, Mop2CtoRepairCount } from '@/lib/mop2/types';
-import { MopCto } from '@/lib/types/database';
+import { EventType, MopCto, VerificationResult } from '@/lib/types/database';
 
 /**
  * Lista exclusiva de responsables permitidos en el selector "Responsable del reparo"
@@ -134,4 +134,100 @@ export function evaluateMop2CtoPermanence(
     needsClosureVerification,
     activityReadiness
   };
+}
+
+export interface Mop2ActionTypeMeta {
+  label: string;
+  badgeClass: string;
+  boxClass: string;
+}
+
+/**
+ * Mapea el event_type real almacenado en public.repair_events a la etiqueta operativa
+ * utilizada en el formulario Registrar Acción / Evento del módulo Reparos.
+ */
+export function getMop2ActionTypeMeta(
+  eventType: EventType | string,
+  verificationResult?: VerificationResult | string | null
+): Mop2ActionTypeMeta {
+  if (eventType === 'resolution') {
+    return {
+      label: 'VERIFICAR RESUELTO',
+      badgeClass: 'bg-blue-100 text-blue-900 border-blue-300',
+      boxClass: 'bg-blue-50/50 border-blue-200'
+    };
+  }
+
+  if (eventType === 'closure') {
+    return {
+      label: 'FINALIZADO',
+      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+      boxClass: 'bg-emerald-50/40 border-emerald-200'
+    };
+  }
+
+  if (
+    eventType === 'reiteration' ||
+    (eventType === 'verification' && verificationResult === 'no_solucionado')
+  ) {
+    return {
+      label: 'VUELVE REITERADO A PENDIENTE',
+      badgeClass: 'bg-red-100 text-red-900 border-red-300',
+      boxClass: 'bg-red-50/40 border-red-200'
+    };
+  }
+
+  if (eventType === 'verification' && verificationResult === 'solucionado') {
+    return {
+      label: 'VERIFICACIÓN SOLUCIONADO',
+      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+      boxClass: 'bg-emerald-50/40 border-emerald-200'
+    };
+  }
+
+  switch (eventType) {
+    case 'verification':
+      return {
+        label: 'VERIFICACIÓN DE TRABAJO',
+        badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
+        boxClass: 'bg-amber-50/40 border-amber-200'
+      };
+    case 'reclaim':
+      return {
+        label: 'RECLAMO / REITERACIÓN DE AVANCE',
+        badgeClass: 'bg-orange-100 text-orange-900 border-orange-300',
+        boxClass: 'bg-orange-50/40 border-orange-200'
+      };
+    case 'assignment':
+    case 'derivation':
+      return {
+        label: 'CAMBIO / REASIGNACIÓN DE RESPONSABLE',
+        badgeClass: 'bg-sky-100 text-sky-900 border-sky-300',
+        boxClass: 'bg-slate-50 border-slate-200'
+      };
+    case 'follow_up':
+      return {
+        label: 'PENDIENTE OTROS (SEGUIMIENTO)',
+        badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
+        boxClass: 'bg-slate-50 border-slate-200'
+      };
+    case 'response':
+      return {
+        label: 'RESPUESTA RECIBIDA',
+        badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+        boxClass: 'bg-slate-50 border-slate-200'
+      };
+    case 'creation':
+      return {
+        label: 'REPARO CREADO',
+        badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+        boxClass: 'bg-slate-50/70 border-slate-200'
+      };
+    default:
+      return {
+        label: String(eventType || 'ACCIÓN').toUpperCase(),
+        badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
+        boxClass: 'bg-slate-50 border-slate-200'
+      };
+  }
 }

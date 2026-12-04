@@ -6,20 +6,26 @@ import { RepairType } from '@/lib/types/database';
 import {
   classifyRepairStatusBucket,
   evaluateMop2ActivityReadiness,
+  getMop2ActionTypeMeta,
   MOP2_FIXED_RESPONSIBLES,
   MOP2_OTHER_RESPONSIBLE_VALUE,
   MOP2_VERIFY_CLOSURE_EXPLANATION
 } from '@/lib/mop2/rules';
-import { Mop2BoardCto, Mop2ExistingRepairCandidate, Mop2LinkedRepair } from '@/lib/mop2/types';
+import { Mop2BoardCto, Mop2ExistingRepairCandidate, Mop2LinkedRepair, Mop2RepairActionEvent } from '@/lib/mop2/types';
 import { mop2Service } from '@/lib/mop2/service';
 import { StatusBadge } from '@/components/shared/Badges';
 import { formatDateTime } from '@/lib/utils';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   Edit3,
   ExternalLink,
+  History,
   Layers,
   Link2,
   Loader2,
@@ -67,6 +73,9 @@ export function Mop2CtoRepairsModal({
   const [editingObsRepairId, setEditingObsRepairId] = useState<string | null>(null);
   const [editingObsText, setEditingObsText] = useState<string>('');
   const [isSavingRepairObs, setIsSavingRepairObs] = useState<boolean>(false);
+
+  // Control de historial de acciones anteriores desplegado por reparo
+  const [expandedHistoryIds, setExpandedHistoryIds] = useState<Record<string, boolean>>({});
 
   // Formulario simplificado de creación individual
   const [selectedTypeId, setSelectedTypeId] = useState<string>('');
@@ -117,6 +126,7 @@ export function Mop2CtoRepairsModal({
     setConfirmUnlinkId(null);
     setEditingObsRepairId(null);
     setEditingObsText('');
+    setExpandedHistoryIds({});
     setSelectedTypeId('');
     setResponsibleChoice('');
     setCustomResponsibleName('');
@@ -268,6 +278,38 @@ export function Mop2CtoRepairsModal({
       loadExistingCandidates(existingSearch, onlySameProject)
     ]);
     onDataChanged();
+  };
+
+  const toggleHistoryExpanded = (repairId: string) => {
+    setExpandedHistoryIds((prev) => ({
+      ...prev,
+      [repairId]: !prev[repairId]
+    }));
+  };
+
+  const renderActionResponsible = (ev: Mop2RepairActionEvent) => {
+    const prev = ev.previous_responsible_name;
+    const next = ev.new_responsible_name;
+    if (prev && next && prev !== next) {
+      return (
+        <span className="inline-flex items-center gap-1 text-slate-700">
+          <User className="h-3 w-3 text-slate-400 shrink-0" />
+          <span className="text-slate-500">Responsable:</span>
+          <span className="text-slate-500 line-through">{prev}</span>
+          <ArrowRight className="h-2.5 w-2.5 text-slate-400 shrink-0" />
+          <strong className="text-slate-900">{next}</strong>
+        </span>
+      );
+    }
+    const single = next || prev;
+    if (!single) return null;
+    return (
+      <span className="inline-flex items-center gap-1 text-slate-700">
+        <User className="h-3 w-3 text-slate-400 shrink-0" />
+        <span className="text-slate-500">Responsable:</span>
+        <strong className="text-slate-900">{single}</strong>
+      </span>
+    );
   };
 
   const handleUnlink = async (repairId: string) => {
@@ -573,6 +615,15 @@ export function Mop2CtoRepairsModal({
                   const isMassive = r.link_type === 'masiva' || r.linked_ctos_count > 1;
                   const isConfirmingUnlink = confirmUnlinkId === r.repair_id;
                   const isEditingThisObs = editingObsRepairId === r.repair_id;
+                  const latestAction = r.latest_action || null;
+                  const actionHistory = r.action_history || [];
+                  const previousActions = latestAction
+                    ? actionHistory.filter((ev) => ev.id !== latestAction.id)
+                    : actionHistory;
+                  const isHistoryExpanded = !!expandedHistoryIds[r.repair_id];
+                  const latestActionMeta = latestAction
+                    ? getMop2ActionTypeMeta(latestAction.event_type, latestAction.verification_result)
+                    : null;
 
                   return (
                     <div
@@ -622,6 +673,158 @@ export function Mop2CtoRepairsModal({
                         <p className="text-xs text-slate-900 bg-slate-50 border border-slate-200/80 rounded p-2 whitespace-pre-wrap leading-relaxed font-medium">
                           {r.description}
                         </p>
+                      </div>
+
+                      {/* ÚLTIMA ACCIÓN REGISTRADA (consultada en tiempo real desde public.repair_events) */}
+                      <div
+                        className={`rounded border p-2.5 space-y-2 ${
+                          latestActionMeta
+                            ? latestActionMeta.boxClass
+                            : 'bg-slate-50/50 border-slate-200/80'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1">
+                              <History className="h-3 w-3 text-blue-600 shrink-0" />
+                              <span>ÚLTIMA ACCIÓN REGISTRADA</span>
+                            </span>
+                            {latestActionMeta && (
+                              <span
+                                className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wide ${latestActionMeta.badgeClass}`}
+                              >
+                                {latestActionMeta.label}
+                              </span>
+                            )}
+                          </div>
+
+                          {latestAction && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-600">
+                              <Clock className="h-3 w-3 text-slate-400 shrink-0" />
+                              <span>{formatDateTime(latestAction.created_at)}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {latestAction ? (
+                          <>
+                            <div className="bg-white/95 border border-slate-200/80 rounded p-2">
+                              {latestAction.notes && latestAction.notes.trim() ? (
+                                <p className="text-xs text-slate-900 whitespace-pre-wrap leading-relaxed font-medium">
+                                  {latestAction.notes}
+                                </p>
+                              ) : (
+                                <p className="text-xs text-slate-400 italic">
+                                  Sin detalle adicional ingresado en esta acción.
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                {renderActionResponsible(latestAction)}
+                                {latestAction.created_by && (
+                                  <span>
+                                    Registrado por:{' '}
+                                    <strong className="text-slate-800">{latestAction.created_by}</strong>
+                                  </span>
+                                )}
+                              </div>
+
+                              {previousActions.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleHistoryExpanded(r.repair_id)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
+                                >
+                                  {isHistoryExpanded ? (
+                                    <>
+                                      <ChevronUp className="h-3.5 w-3.5" />
+                                      <span>Ocultar historial anterior</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ChevronDown className="h-3.5 w-3.5" />
+                                      <span>
+                                        Ver acciones anteriores ({previousActions.length})
+                                      </span>
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="text-slate-400 italic">
+                              Sin acciones registradas aún en el historial de Reparos.
+                            </span>
+                            {previousActions.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => toggleHistoryExpanded(r.repair_id)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
+                              >
+                                {isHistoryExpanded ? (
+                                  <>
+                                    <ChevronUp className="h-3.5 w-3.5" />
+                                    <span>Ocultar historial</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ChevronDown className="h-3.5 w-3.5" />
+                                    <span>Ver historial ({previousActions.length})</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Historial desplegable de acciones anteriores */}
+                        {isHistoryExpanded && previousActions.length > 0 && (
+                          <div className="pt-2 mt-1 border-t border-slate-200/80 space-y-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                              Acciones anteriores registradas ({previousActions.length})
+                            </span>
+                            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+                              {previousActions.map((ev) => {
+                                const evMeta = getMop2ActionTypeMeta(ev.event_type, ev.verification_result);
+                                return (
+                                  <div
+                                    key={ev.id}
+                                    className="bg-white border border-slate-200 rounded p-2 space-y-1 text-xs"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                      <span
+                                        className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wide ${evMeta.badgeClass}`}
+                                      >
+                                        {evMeta.label}
+                                      </span>
+                                      <span className="text-[10px] font-mono text-slate-500">
+                                        {formatDateTime(ev.created_at)}
+                                      </span>
+                                    </div>
+                                    {ev.notes && ev.notes.trim() && (
+                                      <p className="text-[11px] text-slate-800 whitespace-pre-wrap leading-relaxed">
+                                        {ev.notes}
+                                      </p>
+                                    )}
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-500">
+                                      {renderActionResponsible(ev)}
+                                      {ev.created_by && (
+                                        <span>
+                                          Registrado por:{' '}
+                                          <strong className="text-slate-700">{ev.created_by}</strong>
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Observaciones del reparo (independiente de la descripción original) */}

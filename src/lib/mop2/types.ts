@@ -1,4 +1,4 @@
-import { MopCto, RepairPriority, RepairStatus, RepairType, StatusCategory } from '@/lib/types/database';
+import { EventType, MopCto, RepairPriority, RepairStatus, RepairType, StatusCategory, VerificationResult } from '@/lib/types/database';
 
 export type RepairCtoLinkType = 'individual' | 'masiva' | 'manual';
 
@@ -9,6 +9,21 @@ export interface LinkedCtoRef {
   poligono: string;
   pelo?: string | null;
   responsable_cto?: string | null;
+}
+
+export interface Mop2RepairActionEvent {
+  id: string;
+  event_type: EventType;
+  verification_result?: VerificationResult | null;
+  notes?: string | null;
+  previous_responsible_name?: string | null;
+  new_responsible_name?: string | null;
+  previous_status_name?: string | null;
+  previous_status_category?: StatusCategory | null;
+  new_status_name?: string | null;
+  new_status_category?: StatusCategory | null;
+  created_at: string;
+  created_by?: string | null;
 }
 
 export interface Mop2LinkedRepair {
@@ -38,6 +53,9 @@ export interface Mop2LinkedRepair {
   // Trazabilidad de CTOs compartidas (para identificar claramente reparos masivos vs individuales)
   linked_ctos: LinkedCtoRef[];
   linked_ctos_count: number;
+  // Acciones / eventos consultados directamente desde public.repair_events
+  latest_action?: Mop2RepairActionEvent | null;
+  action_history: Mop2RepairActionEvent[];
 }
 
 export type Mop2ActivityReadiness = 'available' | 'blocked' | 'enabled';
