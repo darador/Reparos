@@ -138,96 +138,78 @@ export function evaluateMop2CtoPermanence(
 
 export interface Mop2ActionTypeMeta {
   label: string;
-  badgeClass: string;
-  boxClass: string;
 }
 
 /**
- * Mapea el event_type real almacenado en public.repair_events a la etiqueta operativa
- * utilizada en el formulario Registrar Acción / Evento del módulo Reparos.
+ * Traduce el event_type real de public.repair_events a una descripción comprensible
+ * de la acción realizada, sin repetir el nombre técnico del estado del reparo.
  */
 export function getMop2ActionTypeMeta(
   eventType: EventType | string,
   verificationResult?: VerificationResult | string | null
 ): Mop2ActionTypeMeta {
   if (eventType === 'resolution') {
-    return {
-      label: 'VERIFICAR RESUELTO',
-      badgeClass: 'bg-blue-100 text-blue-900 border-blue-300',
-      boxClass: 'bg-blue-50/50 border-blue-200'
-    };
+    return { label: 'Trabajo realizado por el sector' };
   }
 
   if (eventType === 'closure') {
-    return {
-      label: 'FINALIZADO',
-      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-      boxClass: 'bg-emerald-50/40 border-emerald-200'
-    };
+    return { label: 'Verificación conforme y cierre del reparo' };
   }
 
   if (
     eventType === 'reiteration' ||
     (eventType === 'verification' && verificationResult === 'no_solucionado')
   ) {
-    return {
-      label: 'VUELVE REITERADO A PENDIENTE',
-      badgeClass: 'bg-red-100 text-red-900 border-red-300',
-      boxClass: 'bg-red-50/40 border-red-200'
-    };
+    return { label: 'Reiteración por falla persistente' };
   }
 
   if (eventType === 'verification' && verificationResult === 'solucionado') {
-    return {
-      label: 'VERIFICACIÓN SOLUCIONADO',
-      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-      boxClass: 'bg-emerald-50/40 border-emerald-200'
-    };
+    return { label: 'Verificación con resultado solucionado' };
   }
 
   switch (eventType) {
     case 'verification':
-      return {
-        label: 'VERIFICACIÓN DE TRABAJO',
-        badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
-        boxClass: 'bg-amber-50/40 border-amber-200'
-      };
+      return { label: 'Verificación de trabajo en terreno' };
     case 'reclaim':
-      return {
-        label: 'RECLAMO / REITERACIÓN DE AVANCE',
-        badgeClass: 'bg-orange-100 text-orange-900 border-orange-300',
-        boxClass: 'bg-orange-50/40 border-orange-200'
-      };
+      return { label: 'Reclamo o pedido de avance' };
     case 'assignment':
     case 'derivation':
-      return {
-        label: 'CAMBIO / REASIGNACIÓN DE RESPONSABLE',
-        badgeClass: 'bg-sky-100 text-sky-900 border-sky-300',
-        boxClass: 'bg-slate-50 border-slate-200'
-      };
+      return { label: 'Reasignación de responsable' };
     case 'follow_up':
-      return {
-        label: 'PENDIENTE OTROS (SEGUIMIENTO)',
-        badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
-        boxClass: 'bg-slate-50 border-slate-200'
-      };
+      return { label: 'Seguimiento / novedad operativa' };
     case 'response':
-      return {
-        label: 'RESPUESTA RECIBIDA',
-        badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
-        boxClass: 'bg-slate-50 border-slate-200'
-      };
+      return { label: 'Respuesta registrada' };
     case 'creation':
-      return {
-        label: 'REPARO CREADO',
-        badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
-        boxClass: 'bg-slate-50/70 border-slate-200'
-      };
+      return { label: 'Creación inicial del reparo' };
     default:
-      return {
-        label: String(eventType || 'ACCIÓN').toUpperCase(),
-        badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
-        boxClass: 'bg-slate-50 border-slate-200'
-      };
+      return { label: 'Acción registrada' };
   }
+}
+
+/**
+ * Determina el responsable de una acción puntual del historial sin confundirlo
+ * con el responsable actual del reparo.
+ * - En "resolution" (Trabajo realizado por el sector): el responsable de la acción es quien ejecutó
+ *   el trabajo (previous_responsible_name), reservando el destino de derivación como responsable actual.
+ * - En "assignment" / "derivation": muestra el cambio de responsable.
+ * - En el resto de las acciones: prioriza quien tenía el reparo al registrar la acción.
+ */
+export function getMop2ActionResponsibleText(ev: {
+  event_type: EventType | string;
+  previous_responsible_name?: string | null;
+  new_responsible_name?: string | null;
+}): string | null {
+  const prev = ev.previous_responsible_name?.trim() || null;
+  const next = ev.new_responsible_name?.trim() || null;
+
+  if (ev.event_type === 'assignment' || ev.event_type === 'derivation') {
+    if (prev && next && prev !== next) return `${prev} → ${next}`;
+    return next || prev;
+  }
+
+  if (ev.event_type === 'creation') {
+    return next || prev;
+  }
+
+  return prev || next;
 }

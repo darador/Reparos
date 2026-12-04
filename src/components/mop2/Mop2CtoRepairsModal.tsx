@@ -5,20 +5,19 @@ import Link from 'next/link';
 import { RepairType } from '@/lib/types/database';
 import {
   classifyRepairStatusBucket,
-  evaluateMop2ActivityReadiness,
+  getMop2ActionResponsibleText,
   getMop2ActionTypeMeta,
   MOP2_FIXED_RESPONSIBLES,
   MOP2_OTHER_RESPONSIBLE_VALUE,
   MOP2_VERIFY_CLOSURE_EXPLANATION
 } from '@/lib/mop2/rules';
-import { Mop2BoardCto, Mop2ExistingRepairCandidate, Mop2LinkedRepair, Mop2RepairActionEvent } from '@/lib/mop2/types';
+import { Mop2BoardCto, Mop2ExistingRepairCandidate, Mop2LinkedRepair } from '@/lib/mop2/types';
 import { mop2Service } from '@/lib/mop2/service';
 import { StatusBadge } from '@/components/shared/Badges';
 import { formatDateTime } from '@/lib/utils';
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -168,12 +167,6 @@ export function Mop2CtoRepairsModal({
   });
 
   const openCount = pendingCount + verificationCount;
-  const liveReadiness = evaluateMop2ActivityReadiness({
-    total: repairs.length,
-    pending: pendingCount,
-    verification: verificationCount,
-    closed: closedCount
-  });
   const showVerifyClosureBanner =
     (cto.isInstCompleted && cto.isCertCompleted && openCount > 0) ||
     (cto.needsClosureVerification && openCount > 0);
@@ -287,31 +280,6 @@ export function Mop2CtoRepairsModal({
     }));
   };
 
-  const renderActionResponsible = (ev: Mop2RepairActionEvent) => {
-    const prev = ev.previous_responsible_name;
-    const next = ev.new_responsible_name;
-    if (prev && next && prev !== next) {
-      return (
-        <span className="inline-flex items-center gap-1 text-slate-700">
-          <User className="h-3 w-3 text-slate-400 shrink-0" />
-          <span className="text-slate-500">Responsable:</span>
-          <span className="text-slate-500 line-through">{prev}</span>
-          <ArrowRight className="h-2.5 w-2.5 text-slate-400 shrink-0" />
-          <strong className="text-slate-900">{next}</strong>
-        </span>
-      );
-    }
-    const single = next || prev;
-    if (!single) return null;
-    return (
-      <span className="inline-flex items-center gap-1 text-slate-700">
-        <User className="h-3 w-3 text-slate-400 shrink-0" />
-        <span className="text-slate-500">Responsable:</span>
-        <strong className="text-slate-900">{single}</strong>
-      </span>
-    );
-  };
-
   const handleUnlink = async (repairId: string) => {
     if (!canEdit || isUnlinking) return;
     setErrorMsg(null);
@@ -406,50 +374,6 @@ export function Mop2CtoRepairsModal({
             </span>
           </div>
         </div>
-
-        {/* Estado consolidado en tiempo real con la misma nomenclatura de Reparos */}
-        {!isLoading && (
-          <div
-            className={`border-b px-4 py-2 text-xs flex items-center justify-between gap-2 shrink-0 ${
-              liveReadiness === 'blocked'
-                ? 'bg-amber-50 border-amber-200 text-amber-950'
-                : liveReadiness === 'enabled'
-                ? 'bg-blue-50 border-blue-200 text-blue-950'
-                : 'bg-slate-50/70 border-slate-200 text-slate-700'
-            }`}
-          >
-            <div className="flex items-center gap-2 flex-wrap">
-              {liveReadiness === 'blocked' ? (
-                <>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold uppercase">
-                    PENDIENTE
-                  </span>
-                  <span>
-                    Tiene <strong>{pendingCount}</strong> reparo(s) en estado <strong>PENDIENTE</strong>. Mientras exista al menos un reparo pendiente, prevalece <strong>PENDIENTE</strong>.
-                  </span>
-                </>
-              ) : liveReadiness === 'enabled' ? (
-                <>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-300 text-[10px] font-bold uppercase">
-                    VERIFICACIÓN RESUELTO
-                  </span>
-                  <span>
-                    Todos los reparos asociados están en <strong>VERIFICACIÓN RESUELTO</strong> o <strong>FINALIZADO</strong>. Puede retomar instalación y/o certificación (estas actividades continúan siendo independientes).
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-semibold uppercase">
-                    DISPONIBLE
-                  </span>
-                  <span>
-                    Sin reparos asociados. Disponible según el estado de sus actividades de instalación y certificación.
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-        )}
 
         {/* Alerta contextual VERIFICAR CIERRE */}
         {showVerifyClosureBanner && (
@@ -624,40 +548,47 @@ export function Mop2CtoRepairsModal({
                   const latestActionMeta = latestAction
                     ? getMop2ActionTypeMeta(latestAction.event_type, latestAction.verification_result)
                     : null;
+                  const latestActionResponsible = latestAction
+                    ? getMop2ActionResponsibleText(latestAction)
+                    : null;
 
                   return (
                     <div
                       key={r.link_id}
-                      className="border border-slate-200 rounded-md p-3 bg-white hover:border-slate-300 transition-colors space-y-2.5 shadow-2xs"
+                      className="border border-slate-200 rounded-md bg-white shadow-2xs overflow-hidden divide-y divide-slate-200/80"
                     >
-                      {/* Fila superior: ID, Tipo, Estado real, Badge Individual/Masivo */}
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 flex-wrap">
+                      {/* 1. ENCABEZADO: número de reparo, tipo, estado actual e indicador Individual/Masivo */}
+                      <div className="px-3.5 py-2.5 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="bg-slate-900 text-white font-mono font-bold text-[11px] px-2 py-0.5 rounded">
                             REPARO #{r.repair_id.slice(0, 8)}
                           </span>
-                          <span className="font-bold text-xs text-slate-900 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+                          <span className="font-bold text-xs text-slate-900">
                             {r.repair_type_name}
                           </span>
                           <StatusBadge name={r.status_name} category={r.status_category} />
-                          {isMassive ? (
-                            <span
-                              className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded"
-                              title="Reparo masivo compartido entre múltiples CTOs"
-                            >
-                              <Layers className="h-3 w-3 text-blue-600" />
-                              <span>Masivo ({r.linked_ctos_count} CTOs)</span>
+                          <span
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-200 px-1.5 py-0.5 rounded"
+                            title={
+                              isMassive
+                                ? 'Reparo masivo compartido entre múltiples CTOs'
+                                : 'Reparo asociado a esta CTO'
+                            }
+                          >
+                            {isMassive && <Layers className="h-3 w-3 text-slate-500" />}
+                            <span>
+                              {isMassive
+                                ? `Masivo (${r.linked_ctos_count} CTOs)`
+                                : r.link_type === 'manual'
+                                ? 'Vinculado manualmente'
+                                : 'Individual'}
                             </span>
-                          ) : (
-                            <span className="inline-flex items-center text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.5 rounded">
-                              {r.link_type === 'manual' ? 'Vinculado manualmente' : 'Individual'}
-                            </span>
-                          )}
+                          </span>
                         </div>
 
                         <Link
                           href={`/reparos/${r.repair_id}`}
-                          className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded transition-colors"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 hover:underline transition-colors"
                           title="Abrir la ficha original del reparo en el módulo Reparos"
                         >
                           <span>Ver en Reparos</span>
@@ -665,246 +596,154 @@ export function Mop2CtoRepairsModal({
                         </Link>
                       </div>
 
-                      {/* Descripción original del problema */}
-                      <div className="space-y-1">
+                      {/* 2. DESCRIPCIÓN ORIGINAL DEL PROBLEMA */}
+                      <div className="px-3.5 py-2.5 bg-white space-y-1">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                          Descripción del problema
+                          Descripción original del problema
                         </span>
-                        <p className="text-xs text-slate-900 bg-slate-50 border border-slate-200/80 rounded p-2 whitespace-pre-wrap leading-relaxed font-medium">
+                        <p className="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
                           {r.description}
                         </p>
                       </div>
 
-                      {/* ÚLTIMA ACCIÓN REGISTRADA (consultada en tiempo real desde public.repair_events) */}
-                      <div
-                        className={`rounded border p-2.5 space-y-2 ${
-                          latestActionMeta
-                            ? latestActionMeta.boxClass
-                            : 'bg-slate-50/50 border-slate-200/80'
-                        }`}
-                      >
+                      {/* 3. ÚLTIMA ACTUALIZACIÓN (consultada en tiempo real desde public.repair_events) */}
+                      <div className="px-3.5 py-3 bg-slate-50/40 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1">
-                              <History className="h-3 w-3 text-blue-600 shrink-0" />
-                              <span>ÚLTIMA ACCIÓN REGISTRADA</span>
-                            </span>
-                            {latestActionMeta && (
-                              <span
-                                className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wide ${latestActionMeta.badgeClass}`}
-                              >
-                                {latestActionMeta.label}
-                              </span>
-                            )}
-                          </div>
-
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            Última acción registrada
+                          </span>
                           {latestAction && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-600">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-500">
                               <Clock className="h-3 w-3 text-slate-400 shrink-0" />
                               <span>{formatDateTime(latestAction.created_at)}</span>
                             </span>
                           )}
                         </div>
 
-                        {latestAction ? (
-                          <>
-                            <div className="bg-white/95 border border-slate-200/80 rounded p-2">
+                        {latestAction && latestActionMeta ? (
+                          <div className="space-y-2">
+                            <p className="text-xs font-semibold text-slate-900">
+                              {latestActionMeta.label}
+                            </p>
+
+                            <div className="bg-white border border-slate-200 border-l-2 border-l-blue-600 rounded px-3 py-2">
                               {latestAction.notes && latestAction.notes.trim() ? (
-                                <p className="text-xs text-slate-900 whitespace-pre-wrap leading-relaxed font-medium">
+                                <p className="text-[13px] text-slate-900 whitespace-pre-wrap leading-relaxed font-medium">
                                   {latestAction.notes}
                                 </p>
                               ) : (
                                 <p className="text-xs text-slate-400 italic">
-                                  Sin detalle adicional ingresado en esta acción.
+                                  Sin observación detallada en esta acción.
                                 </p>
                               )}
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-600">
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                {renderActionResponsible(latestAction)}
+                            {(latestActionResponsible || latestAction.created_by) && (
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                                {latestActionResponsible && (
+                                  <span>
+                                    Responsable de la acción:{' '}
+                                    <strong className="text-slate-800">{latestActionResponsible}</strong>
+                                  </span>
+                                )}
                                 {latestAction.created_by && (
                                   <span>
                                     Registrado por:{' '}
-                                    <strong className="text-slate-800">{latestAction.created_by}</strong>
+                                    <strong className="text-slate-700">{latestAction.created_by}</strong>
                                   </span>
                                 )}
                               </div>
-
-                              {previousActions.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleHistoryExpanded(r.repair_id)}
-                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
-                                >
-                                  {isHistoryExpanded ? (
-                                    <>
-                                      <ChevronUp className="h-3.5 w-3.5" />
-                                      <span>Ocultar historial anterior</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <ChevronDown className="h-3.5 w-3.5" />
-                                      <span>
-                                        Ver acciones anteriores ({previousActions.length})
-                                      </span>
-                                    </>
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                          </>
-                        ) : (
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className="text-slate-400 italic">
-                              Sin acciones registradas aún en el historial de Reparos.
-                            </span>
-                            {previousActions.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => toggleHistoryExpanded(r.repair_id)}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
-                              >
-                                {isHistoryExpanded ? (
-                                  <>
-                                    <ChevronUp className="h-3.5 w-3.5" />
-                                    <span>Ocultar historial</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <ChevronDown className="h-3.5 w-3.5" />
-                                    <span>Ver historial ({previousActions.length})</span>
-                                  </>
-                                )}
-                              </button>
                             )}
                           </div>
-                        )}
-
-                        {/* Historial desplegable de acciones anteriores */}
-                        {isHistoryExpanded && previousActions.length > 0 && (
-                          <div className="pt-2 mt-1 border-t border-slate-200/80 space-y-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                              Acciones anteriores registradas ({previousActions.length})
-                            </span>
-                            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
-                              {previousActions.map((ev) => {
-                                const evMeta = getMop2ActionTypeMeta(ev.event_type, ev.verification_result);
-                                return (
-                                  <div
-                                    key={ev.id}
-                                    className="bg-white border border-slate-200 rounded p-2 space-y-1 text-xs"
-                                  >
-                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                      <span
-                                        className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wide ${evMeta.badgeClass}`}
-                                      >
-                                        {evMeta.label}
-                                      </span>
-                                      <span className="text-[10px] font-mono text-slate-500">
-                                        {formatDateTime(ev.created_at)}
-                                      </span>
-                                    </div>
-                                    {ev.notes && ev.notes.trim() && (
-                                      <p className="text-[11px] text-slate-800 whitespace-pre-wrap leading-relaxed">
-                                        {ev.notes}
-                                      </p>
-                                    )}
-                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-500">
-                                      {renderActionResponsible(ev)}
-                                      {ev.created_by && (
-                                        <span>
-                                          Registrado por:{' '}
-                                          <strong className="text-slate-700">{ev.created_by}</strong>
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Observaciones del reparo (independiente de la descripción original) */}
-                      <div className="bg-slate-50/70 border border-slate-200/70 rounded p-2 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                            <MessageSquare className="h-3 w-3 text-slate-400" />
-                            <span>Observaciones / Avances del reparo</span>
-                          </span>
-                          {canEdit && !isEditingThisObs && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingObsRepairId(r.repair_id);
-                                setEditingObsText(r.observaciones || '');
-                              }}
-                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 hover:underline cursor-pointer"
-                            >
-                              <Edit3 className="h-3 w-3" />
-                              <span>{r.observaciones ? 'Editar observación' : 'Agregar observación'}</span>
-                            </button>
-                          )}
-                        </div>
-
-                        {isEditingThisObs ? (
-                          <div className="space-y-1.5">
-                            <textarea
-                              rows={2}
-                              value={editingObsText}
-                              onChange={(e) => setEditingObsText(e.target.value)}
-                              placeholder="Aclaraciones o avances sobre la resolución (no modifica la descripción original)..."
-                              className="w-full text-xs p-2 border border-blue-300 rounded bg-white focus:ring-1 focus:ring-blue-500"
-                            />
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                disabled={isSavingRepairObs}
-                                onClick={() => {
-                                  setEditingObsRepairId(null);
-                                  setEditingObsText('');
-                                }}
-                                className="px-2 py-1 text-[11px] text-slate-600 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
-                              >
-                                Cancelar
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isSavingRepairObs}
-                                onClick={() => handleSaveRepairObs(r.repair_id)}
-                                className="px-2.5 py-1 text-[11px] font-bold text-white bg-blue-600 hover:bg-blue-700 rounded cursor-pointer disabled:opacity-50"
-                              >
-                                {isSavingRepairObs ? 'Guardando...' : 'Guardar Observación'}
-                              </button>
-                            </div>
-                          </div>
                         ) : (
-                          <p
-                            className={`text-xs ${
-                              r.observaciones ? 'text-slate-700 whitespace-pre-wrap' : 'text-slate-400 italic'
-                            }`}
-                          >
-                            {r.observaciones || 'Sin observaciones adicionales registradas.'}
+                          <p className="text-xs text-slate-400 italic">
+                            Sin acciones registradas aún en el módulo Reparos.
                           </p>
                         )}
                       </div>
 
-                      {/* Si es un reparo masivo/compartido, mostrar CTOs afectadas */}
-                      {r.linked_ctos_count > 1 && (
-                        <div className="bg-blue-50/40 border border-blue-200/70 rounded p-2 space-y-1">
-                          <span className="text-[10px] font-bold text-blue-900 uppercase tracking-wider flex items-center gap-1">
-                            <Layers className="h-3 w-3 text-blue-600" />
-                            <span>CTOs asociadas a este reparo masivo ({r.linked_ctos_count}):</span>
-                          </span>
-                          <div className="flex flex-wrap gap-1">
+                      {/* 4. HISTORIAL DE ACCIONES ANTERIORES (plegado por defecto) */}
+                      {previousActions.length > 0 && (
+                        <div className="bg-white">
+                          <button
+                            type="button"
+                            onClick={() => toggleHistoryExpanded(r.repair_id)}
+                            className="w-full px-3.5 py-2 hover:bg-slate-50 transition-colors flex items-center justify-between gap-2 text-[11px] text-slate-600 cursor-pointer"
+                          >
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                              <History className="h-3.5 w-3.5 text-slate-400" />
+                              <span>Historial de acciones anteriores ({previousActions.length})</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-slate-500 font-medium">
+                              <span>{isHistoryExpanded ? 'Ocultar' : 'Consultar'}</span>
+                              {isHistoryExpanded ? (
+                                <ChevronUp className="h-3.5 w-3.5" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              )}
+                            </span>
+                          </button>
+
+                          {isHistoryExpanded && (
+                            <div className="px-3.5 pb-3 pt-1">
+                              <div className="border-l-2 border-slate-200 pl-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                                {previousActions.map((ev) => {
+                                  const evMeta = getMop2ActionTypeMeta(ev.event_type, ev.verification_result);
+                                  const evResponsible = getMop2ActionResponsibleText(ev);
+                                  return (
+                                    <div key={ev.id} className="space-y-1 text-xs pb-2 border-b border-slate-100 last:border-b-0 last:pb-0">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-semibold text-slate-800">
+                                          {evMeta.label}
+                                        </span>
+                                        <span className="text-[10px] font-mono text-slate-500">
+                                          {formatDateTime(ev.created_at)}
+                                        </span>
+                                      </div>
+                                      {ev.notes && ev.notes.trim() && (
+                                        <p className="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+                                          {ev.notes}
+                                        </p>
+                                      )}
+                                      {(evResponsible || ev.created_by) && (
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-500">
+                                          {evResponsible && (
+                                            <span>
+                                              Responsable de la acción:{' '}
+                                              <strong className="text-slate-700">{evResponsible}</strong>
+                                            </span>
+                                          )}
+                                          {ev.created_by && (
+                                            <span>
+                                              Registrado por:{' '}
+                                              <strong className="text-slate-700">{ev.created_by}</strong>
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* 5. INFORMACIÓN ADMINISTRATIVA */}
+                      <div className="px-3.5 py-2.5 bg-slate-50/70 space-y-2 text-[11px] text-slate-500">
+                        {/* CTOs compartidas solo para reparos masivos */}
+                        {r.linked_ctos_count > 1 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pb-1.5 border-b border-slate-200/70">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                              CTOs asociadas ({r.linked_ctos_count}):
+                            </span>
                             {r.linked_ctos.map((lc) => (
                               <span
                                 key={lc.id}
                                 className={`font-mono text-[10px] px-1.5 py-0.5 rounded border ${
                                   lc.id === cto.id
-                                    ? 'bg-blue-600 text-white border-blue-700 font-bold'
+                                    ? 'bg-slate-800 text-white border-slate-900 font-bold'
                                     : 'bg-white text-slate-700 border-slate-300'
                                 }`}
                               >
@@ -912,62 +751,140 @@ export function Mop2CtoRepairsModal({
                               </span>
                             ))}
                           </div>
-                        </div>
-                      )}
+                        )}
 
-                      {/* Metadatos (Responsable asignado destacado + fechas + desvinculación) */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[11px] text-slate-500">
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <span className="inline-flex items-center gap-1 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded text-slate-800">
-                            <User className="h-3 w-3 text-blue-600" />
-                            <span className="text-slate-500">Responsable:</span>{' '}
-                            <strong>{r.responsible_name || 'Sin asignar'}</strong>
-                          </span>
-                          <span>
-                            Creado: <strong className="font-mono text-slate-700">{formatDateTime(r.created_at)}</strong>
-                          </span>
-                          <span>
-                            Vinculado por: <strong className="text-slate-700">{r.linked_by}</strong>
-                          </span>
-                        </div>
-
-                        {canEdit && (
-                          <div>
-                            {isConfirmingUnlink ? (
-                              <div className="flex items-center gap-1.5 bg-red-50 border border-red-200 px-2 py-1 rounded">
-                                <span className="text-[10px] font-semibold text-red-800">
-                                  ¿Desvincular esta CTO? (No borra el reparo)
-                                </span>
+                        {/* Nota general del reparo (solo visible si tiene contenido o está en edición) */}
+                        {(r.observaciones || isEditingThisObs) && (
+                          <div className="bg-white border border-slate-200 rounded p-2 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                Nota general del reparo
+                              </span>
+                              {canEdit && !isEditingThisObs && (
                                 <button
                                   type="button"
-                                  disabled={isUnlinking}
-                                  onClick={() => handleUnlink(r.repair_id)}
-                                  className="px-2 py-0.5 bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold rounded cursor-pointer disabled:opacity-50"
+                                  onClick={() => {
+                                    setEditingObsRepairId(r.repair_id);
+                                    setEditingObsText(r.observaciones || '');
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 hover:underline cursor-pointer"
                                 >
-                                  {isUnlinking ? 'Quitando...' : 'Sí, desvincular'}
+                                  <Edit3 className="h-3 w-3" />
+                                  <span>Editar</span>
                                 </button>
-                                <button
-                                  type="button"
-                                  disabled={isUnlinking}
-                                  onClick={() => setConfirmUnlinkId(null)}
-                                  className="px-1.5 py-0.5 bg-white hover:bg-slate-100 text-slate-700 text-[10px] rounded border border-slate-300 cursor-pointer"
-                                >
-                                  Cancelar
-                                </button>
+                              )}
+                            </div>
+
+                            {isEditingThisObs ? (
+                              <div className="space-y-1.5">
+                                <textarea
+                                  rows={2}
+                                  value={editingObsText}
+                                  onChange={(e) => setEditingObsText(e.target.value)}
+                                  placeholder="Nota general del reparo (no modifica la descripción original ni el historial de acciones)..."
+                                  className="w-full text-xs p-2 border border-blue-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-blue-500"
+                                />
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={isSavingRepairObs}
+                                    onClick={() => {
+                                      setEditingObsRepairId(null);
+                                      setEditingObsText('');
+                                    }}
+                                    className="px-2 py-1 text-[11px] text-slate-600 bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                                  >
+                                    Cancelar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isSavingRepairObs}
+                                    onClick={() => handleSaveRepairObs(r.repair_id)}
+                                    className="px-2.5 py-1 text-[11px] font-bold text-white bg-blue-600 hover:bg-blue-700 rounded cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isSavingRepairObs ? 'Guardando...' : 'Guardar'}
+                                  </button>
+                                </div>
                               </div>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmUnlinkId(r.repair_id)}
-                                className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-red-700 hover:bg-red-50 px-2 py-0.5 rounded transition-colors cursor-pointer"
-                                title="Quitar relación con esta CTO sin eliminar el reparo original"
-                              >
-                                <Unlink className="h-3 w-3" />
-                                <span>Desvincular CTO</span>
-                              </button>
+                              <p className="text-xs text-slate-700 whitespace-pre-wrap">
+                                {r.observaciones}
+                              </p>
                             )}
                           </div>
                         )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="inline-flex items-center gap-1 text-slate-600">
+                              <User className="h-3 w-3 text-slate-400 shrink-0" />
+                              <span>Responsable actual del reparo:</span>{' '}
+                              <strong className="text-slate-900">{r.responsible_name || 'Sin asignar'}</strong>
+                            </span>
+                            <span className="text-slate-300">·</span>
+                            <span>
+                              Creado:{' '}
+                              <strong className="font-mono text-slate-700">{formatDateTime(r.created_at)}</strong>
+                            </span>
+                            <span className="text-slate-300">·</span>
+                            <span>
+                              Vinculado por: <strong className="text-slate-700">{r.linked_by}</strong>
+                            </span>
+                          </div>
+
+                          {canEdit && (
+                            <div className="flex items-center gap-2">
+                              {!r.observaciones && !isEditingThisObs && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingObsRepairId(r.repair_id);
+                                    setEditingObsText('');
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-800 px-1.5 py-0.5 rounded hover:bg-slate-200/60 transition-colors cursor-pointer"
+                                  title="Agregar nota general al reparo sin modificar la descripción original"
+                                >
+                                  <Edit3 className="h-3 w-3" />
+                                  <span>Nota</span>
+                                </button>
+                              )}
+
+                              {isConfirmingUnlink ? (
+                                <div className="flex items-center gap-1.5 bg-red-50 border border-red-200 px-2 py-1 rounded">
+                                  <span className="text-[10px] font-semibold text-red-800">
+                                    ¿Desvincular esta CTO? (No borra el reparo)
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={isUnlinking}
+                                    onClick={() => handleUnlink(r.repair_id)}
+                                    className="px-2 py-0.5 bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold rounded cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isUnlinking ? 'Quitando...' : 'Sí, desvincular'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isUnlinking}
+                                    onClick={() => setConfirmUnlinkId(null)}
+                                    className="px-1.5 py-0.5 bg-white hover:bg-slate-100 text-slate-700 text-[10px] rounded border border-slate-300 cursor-pointer"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmUnlinkId(r.repair_id)}
+                                  className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-red-700 hover:bg-red-50 px-2 py-0.5 rounded transition-colors cursor-pointer"
+                                  title="Quitar relación con esta CTO sin eliminar el reparo original"
+                                >
+                                  <Unlink className="h-3 w-3" />
+                                  <span>Desvincular CTO</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
