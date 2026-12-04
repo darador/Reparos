@@ -84,6 +84,41 @@ class DataRepository {
     await this.syncPromise;
   }
 
+  private async fetchAllRows<T>(
+    supabase: NonNullable<ReturnType<typeof createClient>>,
+    table: string,
+    pageSize = 1000
+  ): Promise<{ data: T[] | null; error: any }> {
+    const allRows: T[] = [];
+    let from = 0;
+
+    while (true) {
+      const { data, error } = await supabase
+        .from(table)
+        .select('*')
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + pageSize - 1);
+
+      if (error) {
+        return { data: allRows.length > 0 ? allRows : null, error };
+      }
+
+      if (!data || data.length === 0) {
+        break;
+      }
+
+      allRows.push(...(data as T[]));
+
+      if (data.length < pageSize) {
+        break;
+      }
+      from += pageSize;
+    }
+
+    return { data: allRows, error: null };
+  }
+
   async syncWithSupabase(): Promise<void> {
     if (typeof window === 'undefined') {
       this.isLoaded = true;
@@ -97,9 +132,9 @@ class DataRepository {
       }
 
       const [projRes, repRes, evtRes, respRes, typesRes] = await Promise.all([
-        supabase.from('projects').select('*'),
-        supabase.from('repairs').select('*'),
-        supabase.from('repair_events').select('*'),
+        this.fetchAllRows<Project>(supabase, 'projects'),
+        this.fetchAllRows<Repair>(supabase, 'repairs'),
+        this.fetchAllRows<RepairEvent>(supabase, 'repair_events'),
         supabase.from('responsible_parties').select('*'),
         supabase.from('repair_types').select('*')
       ]);
