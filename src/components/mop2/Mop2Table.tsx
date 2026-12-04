@@ -33,6 +33,52 @@ interface Mop2TableProps {
   isLoading?: boolean;
 }
 
+// Misma paleta de agrupación por proyecto utilizada en RepairTable.tsx
+const GROUP_THEMES = [
+  { border: 'border-l-indigo-600' },
+  { border: 'border-l-emerald-600' },
+  { border: 'border-l-violet-600' },
+  { border: 'border-l-amber-500' },
+  { border: 'border-l-teal-600' },
+  { border: 'border-l-rose-500' },
+  { border: 'border-l-cyan-600' },
+  { border: 'border-l-blue-600' },
+];
+
+function getProjectGroupKey(sigest?: string | null, poligono?: string | null): string {
+  return `${(sigest || '').trim().toUpperCase()}|${(poligono || '').trim().toUpperCase()}`;
+}
+
+// Índice determinístico por clave SIGEST + POLÍGONO para mantener el mismo color
+// incluso al filtrar, cambiar de página u ordenar por otras columnas.
+function getGroupThemeIndex(groupKey: string): number {
+  let hash = 0;
+  for (let i = 0; i < groupKey.length; i++) {
+    hash = (hash * 31 + groupKey.charCodeAt(i)) >>> 0;
+  }
+  return hash % GROUP_THEMES.length;
+}
+
+function isToaActivityPending(value?: string | null): boolean {
+  if (!value) return false;
+  const norm = value
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return norm === 'pendiente';
+}
+
+function getToaActivityBadgeClass(isCompleted: boolean, value?: string | null): string {
+  if (isCompleted) {
+    return 'inline-block font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap';
+  }
+  if (isToaActivityPending(value)) {
+    return 'inline-block font-semibold text-amber-800 bg-amber-50/90 border border-amber-200/90 px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap';
+  }
+  return 'text-slate-700 whitespace-nowrap';
+}
+
 export function Mop2Table({
   ctos,
   totalRecords,
@@ -120,16 +166,29 @@ export function Mop2Table({
               const counts = cto.repairCounts || { total: 0, open: 0, closed: 0, hasMassive: false };
               const needsVerify = cto.needsClosureVerification;
 
+              // Agrupación visual determinística por SIGEST + POLÍGONO (mismo patrón que RepairTable)
+              const groupKey = getProjectGroupKey(cto.sigest, cto.poligono);
+              const prevGroupKey =
+                index > 0
+                  ? getProjectGroupKey(ctos[index - 1].sigest, ctos[index - 1].poligono)
+                  : null;
+              const isFirstRowOfGroup = index > 0 && groupKey !== prevGroupKey;
+              const groupTheme = GROUP_THEMES[getGroupThemeIndex(groupKey)];
+
+              const rowBgClass = needsVerify
+                ? 'bg-amber-50/75 hover:bg-amber-100/60'
+                : isEven
+                ? 'bg-slate-50/70 hover:bg-blue-50/30'
+                : 'bg-white hover:bg-blue-50/30';
+
+              const topBorderClass = isFirstRowOfGroup
+                ? 'border-t-2 border-t-slate-400/80 border-b border-b-slate-100'
+                : 'border-b border-b-slate-100';
+
               return (
                 <tr
                   key={cto.id}
-                  className={`${
-                    needsVerify
-                      ? 'bg-amber-50/75 hover:bg-amber-100/60 border-l-4 border-l-amber-500'
-                      : isEven
-                      ? 'bg-slate-50/70 hover:bg-blue-50/30'
-                      : 'bg-white hover:bg-blue-50/30'
-                  } transition-colors border-b border-slate-100`}
+                  className={`${rowBgClass} border-l-4 ${groupTheme.border} ${topBorderClass} transition-colors`}
                 >
                   {/* 1. Sigest / Polígono */}
                   <td>
@@ -162,26 +221,14 @@ export function Mop2Table({
 
                   {/* 5. Instalación CTO (TOA) */}
                   <td className="text-xs">
-                    <span
-                      className={
-                        cto.isInstCompleted
-                          ? 'inline-block font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded text-[11px]'
-                          : 'text-slate-700'
-                      }
-                    >
+                    <span className={getToaActivityBadgeClass(cto.isInstCompleted, cto.instalacion_toa)}>
                       {cto.instalacion_toa || '-'}
                     </span>
                   </td>
 
                   {/* 6. Certificación CTO (TOA) */}
                   <td className="text-xs">
-                    <span
-                      className={
-                        cto.isCertCompleted
-                          ? 'inline-block font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded text-[11px]'
-                          : 'text-slate-700'
-                      }
-                    >
+                    <span className={getToaActivityBadgeClass(cto.isCertCompleted, cto.certificacion_toa)}>
                       {cto.certificacion_toa || '-'}
                     </span>
                   </td>
