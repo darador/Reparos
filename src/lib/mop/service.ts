@@ -11,6 +11,7 @@ export interface ParsedMopRow {
   pelo: string;
   instalacion_toa: string;
   certificacion_toa: string;
+  f_certif_hub: string;
   responsable_cto: string;
   categoria_origen: MopCategory;
 }
@@ -86,9 +87,80 @@ function findColumnHeader(headers: string[], candidates: string[]): string | und
   return undefined;
 }
 
+function normalizeHeaderFlexible(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s._\-]+/g, ' ')
+    .trim();
+}
+
+function findColumnHeaderFlexible(headers: string[], candidates: string[]): string | undefined {
+  for (const candidate of candidates) {
+    const candNorm = normalizeHeaderFlexible(candidate);
+    const found = headers.find(h => normalizeHeaderFlexible(h) === candNorm);
+    if (found) return found;
+  }
+  for (const candidate of candidates) {
+    const candNorm = normalizeHeaderFlexible(candidate);
+    const found = headers.find(h => normalizeHeaderFlexible(h).includes(candNorm));
+    if (found) return found;
+  }
+  return undefined;
+}
+
 function cleanString(val: any): string {
   if (val === null || val === undefined) return '';
   return String(val).trim();
+}
+
+function formatExcelDateOrText(val: any): string {
+  if (val === null || val === undefined || val === '') return '';
+
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    const dd = String(val.getDate()).padStart(2, '0');
+    const mm = String(val.getMonth() + 1).padStart(2, '0');
+    const yyyy = val.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
+  }
+
+  // Número serial de fecha de Excel (ej. 46096 -> 15/03/2026)
+  if (typeof val === 'number' && Number.isFinite(val) && val > 20000 && val < 80000) {
+    const parsed = XLSX.SSF.parse_date_code(val);
+    if (parsed && parsed.y && parsed.m && parsed.d) {
+      const dd = String(parsed.d).padStart(2, '0');
+      const mm = String(parsed.m).padStart(2, '0');
+      const yyyy = String(parsed.y);
+      return `${dd}/${mm}/${yyyy}`;
+    }
+  }
+
+  const str = String(val).trim();
+  if (!str) return '';
+
+  // Cadena numérica con serial de fecha de Excel
+  if (/^\d{5}(\.\d+)?$/.test(str)) {
+    const num = Number(str);
+    if (num > 20000 && num < 80000) {
+      const parsed = XLSX.SSF.parse_date_code(num);
+      if (parsed && parsed.y && parsed.m && parsed.d) {
+        const dd = String(parsed.d).padStart(2, '0');
+        const mm = String(parsed.m).padStart(2, '0');
+        const yyyy = String(parsed.y);
+        return `${dd}/${mm}/${yyyy}`;
+      }
+    }
+  }
+
+  // Fecha ISO YYYY-MM-DD (con o sin hora)
+  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+
+  return str;
 }
 
 function buildCompositeKey(sigest: string, poligono: string, cto: string): string {
@@ -215,6 +287,8 @@ class MopService {
           query = query.order('responsable_cto', { ascending, nullsFirst: false });
         } else if (sortColumn === 'estado') {
           query = query.order('estado', { ascending });
+        } else if (sortColumn === 'f_certif_hub') {
+          query = query.order('f_certif_hub', { ascending, nullsFirst: false });
         } else if (sortColumn === 'fecha_cierre') {
           query = query.order('updated_at', { ascending });
         } else if (sortColumn === 'fecha_ultima_aparicion') {
@@ -301,6 +375,9 @@ class MopService {
       } else if (sortColumn === 'estado') {
         valA = a.estado || '';
         valB = b.estado || '';
+      } else if (sortColumn === 'f_certif_hub') {
+        valA = a.f_certif_hub || '';
+        valB = b.f_certif_hub || '';
       } else if (sortColumn === 'fecha_cierre') {
         valA = a.fecha_cierre_actualizacion || a.updated_at || '';
         valB = b.fecha_cierre_actualizacion || b.updated_at || '';
@@ -615,6 +692,7 @@ class MopService {
       const colPelo = findColumnHeader(headers, ['pelo']);
       const colInstToa = findColumnHeader(headers, ['instalación cto (toa)', 'instalacion cto (toa)', 'instalacion cto toa', 'instalacion toa', 'instalacion cto']);
       const colCertToa = findColumnHeader(headers, ['certificación cto (toa)', 'certificacion cto (toa)', 'certificacion cto toa', 'certificacion toa', 'certificacion cto']);
+      const colFCertifHub = findColumnHeaderFlexible(headers, ['f certif hub', 'fecha certif hub', 'fecha certificacion hub', 'certif hub']);
       const colRespCto = findColumnHeader(headers, ['responsable cto', 'responsable_cto', 'responsable']);
 
       const missingCols: string[] = [];
@@ -625,6 +703,7 @@ class MopService {
       if (!colPelo) missingCols.push('Pelo');
       if (!colInstToa) missingCols.push('Instalación CTO (TOA)');
       if (!colCertToa) missingCols.push('Certificación CTO (TOA)');
+      if (!colFCertifHub) missingCols.push('F Certif. HUB');
       if (!colRespCto) missingCols.push('Responsable CTO');
 
       if (missingCols.length > 0) {
@@ -669,6 +748,7 @@ class MopService {
           pelo: cleanString(row[colPelo!]),
           instalacion_toa: cleanString(row[colInstToa!]),
           certificacion_toa: cleanString(row[colCertToa!]),
+          f_certif_hub: formatExcelDateOrText(row[colFCertifHub!]),
           responsable_cto: cleanString(row[colRespCto!]),
           categoria_origen: category
         });
@@ -835,6 +915,7 @@ class MopService {
             pelo: row.pelo || null,
             instalacion_toa: row.instalacion_toa || null,
             certificacion_toa: row.certificacion_toa || null,
+            f_certif_hub: row.f_certif_hub || null,
             responsable_cto: row.responsable_cto || null,
             categoria_origen: row.categoria_origen,
             estado: 'PENDIENTE',
@@ -860,6 +941,7 @@ class MopService {
             pelo: row.pelo || null,
             instalacion_toa: row.instalacion_toa || null,
             certificacion_toa: row.certificacion_toa || null,
+            f_certif_hub: row.f_certif_hub || null,
             responsable_cto: row.responsable_cto || null,
             categoria_origen: row.categoria_origen,
             is_ausente: false, // Reactivar
@@ -891,6 +973,11 @@ class MopService {
           const batch = toInsert.slice(i, i + BATCH_SIZE);
           let { error: insertErr } = await supabase.from('mop_ctos').insert(batch);
           if (insertErr) {
+            if (insertErr.message?.includes('f_certif_hub')) {
+              throw new Error(
+                'Falta la columna f_certif_hub en Supabase. Ejecute supabase/migration_add_mop_f_certif_hub.sql en el SQL Editor y vuelva a intentar.'
+              );
+            }
             console.warn("Retrying insert without new closure columns in case of schema discrepancy:", insertErr.message);
             const fallbackBatch = batch.map(({ is_cerrado_por_actualizacion, fecha_cierre_actualizacion, ...rest }) => rest);
             const { error: retryErr } = await supabase.from('mop_ctos').insert(fallbackBatch);
@@ -906,6 +993,11 @@ class MopService {
           const batch = toUpdate.slice(i, i + BATCH_SIZE);
           let { error: updateErr } = await supabase.from('mop_ctos').upsert(batch, { onConflict: 'id' });
           if (updateErr) {
+            if (updateErr.message?.includes('f_certif_hub')) {
+              throw new Error(
+                'Falta la columna f_certif_hub en Supabase. Ejecute supabase/migration_add_mop_f_certif_hub.sql en el SQL Editor y vuelva a intentar.'
+              );
+            }
             console.warn("Retrying upsert without new closure columns:", updateErr.message);
             const fallbackBatch = batch.map(({ is_cerrado_por_actualizacion, fecha_cierre_actualizacion, ...rest }) => rest);
             const { error: retryErr } = await supabase.from('mop_ctos').upsert(fallbackBatch, { onConflict: 'id' });

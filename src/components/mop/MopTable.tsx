@@ -164,6 +164,8 @@ export function MopTable({
                 {renderSortHeader('fecha_ultima_aparicion', '7. Última Aparición en Excel', 'min-w-[160px]')}
                 {/* 8. Observación */}
                 <th className="min-w-[180px]">8. Observación</th>
+                {/* 9. F Certif. HUB */}
+                {renderSortHeader('f_certif_hub', '9. F Certif. HUB', 'min-w-[115px]')}
               </tr>
             ) : (
               <tr>
@@ -185,6 +187,8 @@ export function MopTable({
                 {renderSortHeader('estado', canEdit ? '8. Estado' : '8. Estado (Solo lectura)', 'min-w-[140px]')}
                 {/* 9. Observación */}
                 <th className="min-w-[180px]">9. Observación</th>
+                {/* 10. F Certif. HUB */}
+                {renderSortHeader('f_certif_hub', '10. F Certif. HUB', 'min-w-[115px]')}
               </tr>
             )}
           </thead>
@@ -291,6 +295,11 @@ export function MopTable({
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
                       </div>
+                    </td>
+
+                    {/* 9. F Certif. HUB */}
+                    <td className="font-mono text-xs whitespace-nowrap text-slate-700">
+                      {cto.f_certif_hub || <span className="text-slate-400">-</span>}
                     </td>
                   </tr>
                 );
@@ -406,6 +415,11 @@ export function MopTable({
                         <Edit3 className="h-3.5 w-3.5" />
                       </button>
                     </div>
+                  </td>
+
+                  {/* 10. F Certif. HUB */}
+                  <td className="font-mono text-xs whitespace-nowrap text-slate-700">
+                    {cto.f_certif_hub || <span className="text-slate-400">-</span>}
                   </td>
                 </tr>
               );

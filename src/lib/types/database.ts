@@ -182,6 +182,7 @@ export interface MopCto {
   pelo?: string;
   instalacion_toa?: string;
   certificacion_toa?: string;
+  f_certif_hub?: string | null;
   responsable_cto?: string;
   categoria_origen: MopCategory;
   estado: MopStatus;
