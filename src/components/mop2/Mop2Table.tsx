@@ -156,8 +156,8 @@ export function Mop2Table({
               <th>5. Instalación CTO (TOA)</th>
               <th>6. Certificación CTO (TOA)</th>
               {renderSortHeader('responsable', '7. Responsable CTO', 'min-w-[130px]')}
-              <th className="min-w-[175px]">8. Observación</th>
-              {renderSortHeader('reparos', '9. Reparos', 'min-w-[165px]')}
+              {renderSortHeader('reparos', '8. Reparos', 'min-w-[165px]')}
+              <th className="min-w-[175px]">9. Observación</th>
             </tr>
           </thead>
           <tbody>
@@ -252,34 +252,7 @@ export function Mop2Table({
                     )}
                   </td>
 
-                  {/* 8. Observación (conservada, independiente de repairs.description) */}
-                  <td>
-                    <div className="flex items-center justify-between gap-1 max-w-[230px]">
-                      <span
-                        className={`text-xs truncate cursor-pointer hover:underline ${
-                          cto.observacion ? 'text-slate-800' : 'text-slate-400 italic'
-                        }`}
-                        onClick={() => handleOpenObservacion(cto)}
-                        title={
-                          cto.observacion
-                            ? `${cto.observacion} (haz clic para editar/ver)`
-                            : 'Sin observación (haz clic para agregar)'
-                        }
-                      >
-                        {cto.observacion || 'Sin observación'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenObservacion(cto)}
-                        className="p-1 hover:bg-slate-200 rounded text-slate-500 hover:text-blue-600 transition-colors shrink-0 cursor-pointer"
-                        title={cto.observacion ? 'Editar observación' : 'Agregar observación'}
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-
-                  {/* 9. Reparos + Estado consolidado (DISPONIBLE / PENDIENTE / VERIFICACIÓN RESUELTO) + VERIFICAR CIERRE */}
+                  {/* 8. Reparos + Estado consolidado (PENDIENTE / VERIFICACIÓN RESUELTO) + VERIFICAR CIERRE */}
                   <td>
                     <div className="flex flex-col items-start gap-1">
                       <button
@@ -301,7 +274,7 @@ export function Mop2Table({
                             ? `PENDIENTE: ${counts.pending} reparo(s) en estado PENDIENTE (${counts.total} totales). Haz clic para ver o gestionar.`
                             : readiness === 'enabled'
                             ? `VERIFICACIÓN RESUELTO: todos los reparos asociados están en VERIFICACIÓN RESUELTO o FINALIZADO (${counts.total} totales). Haz clic para ver.`
-                            : 'DISPONIBLE: sin reparos asociados.'
+                            : 'Sin reparos asociados. Haz clic para ver o vincular reparos.'
                         }
                       >
                         <Wrench
@@ -344,9 +317,9 @@ export function Mop2Table({
                         {readiness === 'available' && (
                           <span
                             className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                            title="Sin reparos asociados. Disponible según sus actividades de instalación y certificación."
+                            title="Sin reparos asociados. Pendiente de completar actividades de instalación y/o certificación."
                           >
-                            DISPONIBLE
+                            PENDIENTE
                           </span>
                         )}
 
@@ -380,6 +353,33 @@ export function Mop2Table({
                           </button>
                         )}
                       </div>
+                    </div>
+                  </td>
+
+                  {/* 9. Observación (conservada, independiente de repairs.description) */}
+                  <td>
+                    <div className="flex items-center justify-between gap-1 max-w-[230px]">
+                      <span
+                        className={`text-xs truncate cursor-pointer hover:underline ${
+                          cto.observacion ? 'text-slate-800' : 'text-slate-400 italic'
+                        }`}
+                        onClick={() => handleOpenObservacion(cto)}
+                        title={
+                          cto.observacion
+                            ? `${cto.observacion} (haz clic para editar/ver)`
+                            : 'Sin observación (haz clic para agregar)'
+                        }
+                      >
+                        {cto.observacion || 'Sin observación'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenObservacion(cto)}
+                        className="p-1 hover:bg-slate-200 rounded text-slate-500 hover:text-blue-600 transition-colors shrink-0 cursor-pointer"
+                        title={cto.observacion ? 'Editar observación' : 'Agregar observación'}
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </td>
                 </tr>
