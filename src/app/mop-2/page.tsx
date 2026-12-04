@@ -52,6 +52,8 @@ export default function PendienteMop2Page() {
   const [metrics, setMetrics] = useState<Mop2Metrics>({
     total: 0,
     withOpenRepairs: 0,
+    blockedByRepairs: 0,
+    enabledAfterRepairs: 0,
     verifyClosure: 0,
     pendingInstallation: 0,
     pendingCertification: 0
@@ -150,6 +152,17 @@ export default function PendienteMop2Page() {
     loadData();
   }, [category, responsable, central, activeMetricFilter, search, currentPage, pageSize, sortColumn, sortDirection]);
 
+  // Sincronización en tiempo real al regresar a la pestaña (ej. luego de cambiar estados en /reparos/[id])
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        loadData();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [category, responsable, central, activeMetricFilter, search, currentPage, pageSize, sortColumn, sortDirection]);
+
   const handleOpenReport = async () => {
     setIsLoadingReport(true);
     setIsReportOpen(true);
@@ -177,6 +190,8 @@ export default function PendienteMop2Page() {
     if (responsable !== 'all') list.push(`Responsable CTO: ${responsable}`);
     if (central !== 'all') list.push(`Central: ${central}`);
     if (activeMetricFilter !== 'all') {
+      if (activeMetricFilter === 'blocked') list.push('Habilitación: Bloqueadas (Pendiente)');
+      if (activeMetricFilter === 'enabled') list.push('Habilitación: Habilitadas (Verif. / Finalizado)');
       if (activeMetricFilter === 'with_repairs') list.push('Métrica: Con Reparos Abiertos');
       if (activeMetricFilter === 'verify_closure') list.push('Alerta: VERIFICAR CIERRE');
       if (activeMetricFilter === 'pending_inst') list.push('Métrica: Inst. Pendiente');

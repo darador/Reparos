@@ -40,15 +40,20 @@ export interface Mop2LinkedRepair {
   linked_ctos_count: number;
 }
 
+export type Mop2ActivityReadiness = 'available' | 'blocked' | 'enabled';
+
 export interface Mop2CtoRepairCount {
   total: number;
   open: number;
+  pending: number;
+  verification: number;
   closed: number;
   hasMassive: boolean;
 }
 
 export interface Mop2BoardCto extends MopCto {
   repairCounts: Mop2CtoRepairCount;
+  activityReadiness: Mop2ActivityReadiness;
   needsClosureVerification: boolean;
   isInstCompleted: boolean;
   isCertCompleted: boolean;
@@ -57,6 +62,8 @@ export interface Mop2BoardCto extends MopCto {
 export interface Mop2Metrics {
   total: number;
   withOpenRepairs: number;
+  blockedByRepairs: number;
+  enabledAfterRepairs: number;
   verifyClosure: number;
   pendingInstallation: number;
   pendingCertification: number;
@@ -64,6 +71,8 @@ export interface Mop2Metrics {
 
 export type Mop2MetricFilterKey =
   | 'all'
+  | 'blocked'
+  | 'enabled'
   | 'with_repairs'
   | 'verify_closure'
   | 'pending_inst'

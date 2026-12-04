@@ -1,3 +1,4 @@
+import { classifyRepairStatusBucket, Mop2RepairStateBucket } from '@/lib/mop2/rules';
 import { isMigrationMissingError } from '@/lib/mop2/server-auth';
 import { Mop2CtoRepairCount } from '@/lib/mop2/types';
 import { createClient } from '@/lib/supabase/server';
@@ -11,8 +12,7 @@ export async function POST(request: NextRequest) {
     const rawIds: unknown[] = Array.isArray(body?.ctoIds) ? body.ctoIds : [];
     const ctoIds = Array.from(
       new Set(
-        rawIds
-          .filter((id): id is string => typeof id === 'string' && UUID_REGEX.test(id))
+        rawIds.filter((id): id is string => typeof id === 'string' && UUID_REGEX.test(id))
       )
     );
 
@@ -59,11 +59,10 @@ export async function POST(request: NextRequest) {
       statusMap.set(s.id, { name: s.name, category: s.category });
     });
 
-    const repairStatusMap = new Map<string, boolean>(); // true = closed
+    const repairBucketMap = new Map<string, Mop2RepairStateBucket>();
     (repairsRes.data || []).forEach((r: any) => {
       const st = statusMap.get(r.current_status_id);
-      const isClosed = st?.category === 'closed' || st?.name?.toUpperCase() === 'FINALIZADO';
-      repairStatusMap.set(r.id, isClosed);
+      repairBucketMap.set(r.id, classifyRepairStatusBucket(st?.name, st?.category));
     });
 
     const repairCtoCountMap = new Map<string, number>();
@@ -74,18 +73,29 @@ export async function POST(request: NextRequest) {
     const counts: Record<string, Mop2CtoRepairCount> = {};
 
     links.forEach((l: any) => {
-      if (!repairStatusMap.has(l.repair_id)) return; // Reparo ya no existe
-      const isClosed = repairStatusMap.get(l.repair_id) === true;
+      const bucket = repairBucketMap.get(l.repair_id);
+      if (!bucket) return;
       const peerCount = repairCtoCountMap.get(l.repair_id) || 1;
       const isMassive = l.link_type === 'masiva' || peerCount > 1;
 
       if (!counts[l.mop_cto_id]) {
-        counts[l.mop_cto_id] = { total: 0, open: 0, closed: 0, hasMassive: false };
+        counts[l.mop_cto_id] = {
+          total: 0,
+          open: 0,
+          pending: 0,
+          verification: 0,
+          closed: 0,
+          hasMassive: false
+        };
       }
       counts[l.mop_cto_id].total += 1;
-      if (isClosed) {
+      if (bucket === 'closed') {
         counts[l.mop_cto_id].closed += 1;
+      } else if (bucket === 'verification') {
+        counts[l.mop_cto_id].verification += 1;
+        counts[l.mop_cto_id].open += 1;
       } else {
+        counts[l.mop_cto_id].pending += 1;
         counts[l.mop_cto_id].open += 1;
       }
       if (isMassive) {

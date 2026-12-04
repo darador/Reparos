@@ -39,6 +39,16 @@ export interface GetMop2BoardResult {
   error?: string;
 }
 
+const EMPTY_METRICS: Mop2Metrics = {
+  total: 0,
+  withOpenRepairs: 0,
+  blockedByRepairs: 0,
+  enabledAfterRepairs: 0,
+  verifyClosure: 0,
+  pendingInstallation: 0,
+  pendingCertification: 0
+};
+
 class Mop2Service {
   /**
    * Obtiene el tablero de Pendiente MOP 2.0 aplicando la regla de permanencia
@@ -63,13 +73,7 @@ class Mop2Service {
         return {
           data: [],
           total: 0,
-          metrics: {
-            total: 0,
-            withOpenRepairs: 0,
-            verifyClosure: 0,
-            pendingInstallation: 0,
-            pendingCertification: 0
-          },
+          metrics: EMPTY_METRICS,
           filterOptions: { responsables: [], centrales: [] },
           lastImportDate: null,
           migrationPending: Boolean(json.migrationPending),
@@ -79,13 +83,7 @@ class Mop2Service {
       return {
         data: json.data || [],
         total: json.total || 0,
-        metrics: json.metrics || {
-          total: 0,
-          withOpenRepairs: 0,
-          verifyClosure: 0,
-          pendingInstallation: 0,
-          pendingCertification: 0
-        },
+        metrics: json.metrics || EMPTY_METRICS,
         filterOptions: json.filterOptions || { responsables: [], centrales: [] },
         lastImportDate: json.lastImportDate || null,
         migrationPending: Boolean(json.migrationPending)
@@ -94,13 +92,7 @@ class Mop2Service {
       return {
         data: [],
         total: 0,
-        metrics: {
-          total: 0,
-          withOpenRepairs: 0,
-          verifyClosure: 0,
-          pendingInstallation: 0,
-          pendingCertification: 0
-        },
+        metrics: EMPTY_METRICS,
         filterOptions: { responsables: [], centrales: [] },
         lastImportDate: null,
         migrationPending: false,
@@ -467,7 +459,14 @@ class Mop2Service {
 
       return ctos
         .map((c) => {
-          const repairCounts = counts[c.id] || { total: 0, open: 0, closed: 0, hasMassive: false };
+          const repairCounts = counts[c.id] || {
+            total: 0,
+            open: 0,
+            pending: 0,
+            verification: 0,
+            closed: 0,
+            hasMassive: false
+          };
           const ev = evaluateMop2CtoPermanence(c, repairCounts);
           return {
             ...c,

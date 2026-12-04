@@ -3,7 +3,7 @@
 import React from 'react';
 import { MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
 import { Mop2MetricFilterKey, Mop2Metrics } from '@/lib/mop2/types';
-import { AlertTriangle, Radio, Wrench } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Lock, Radio } from 'lucide-react';
 
 interface Mop2MetricStripProps {
   metrics: Mop2Metrics;
@@ -41,26 +41,51 @@ export function Mop2MetricStrip({
 
       <div className="h-4 w-px bg-slate-200 hidden sm:block" />
 
-      {/* Con reparos abiertos */}
+      {/* Bloqueadas por reparos PENDIENTE */}
       <div
-        onClick={() => handleClick('with_repairs')}
+        onClick={() => handleClick('blocked')}
         className={`flex items-center gap-2 px-2.5 py-1 rounded transition-all select-none cursor-pointer hover:bg-rose-50/90 active:scale-98 ${
-          activeFilter === 'with_repairs' ? 'bg-rose-100/90 ring-2 ring-rose-500/70 shadow-2xs' : ''
+          activeFilter === 'blocked' ? 'bg-rose-100/90 ring-2 ring-rose-500/70 shadow-2xs' : ''
         }`}
-        title="Filtrar CTOs que tienen al menos un reparo abierto (individual o masivo)"
+        title="CTOs bloqueadas: tienen al menos un reparo asociado en estado PENDIENTE"
       >
-        <Wrench className="h-3.5 w-3.5 text-rose-600" />
+        <Lock className="h-3.5 w-3.5 text-rose-600" />
         <span
           className={`font-semibold text-sm px-1.5 py-0.5 rounded font-mono transition-colors ${
-            activeFilter === 'with_repairs'
+            activeFilter === 'blocked'
               ? 'bg-rose-600 text-white shadow-2xs'
               : 'bg-rose-50 text-rose-800 border border-rose-200'
           }`}
         >
-          {metrics.withOpenRepairs}
+          {metrics.blockedByRepairs}
         </span>
-        <span className={`font-medium ${activeFilter === 'with_repairs' ? 'text-rose-900 font-bold' : 'text-slate-700'}`}>
-          Con Reparos Abiertos
+        <span className={`font-medium ${activeFilter === 'blocked' ? 'text-rose-900 font-bold' : 'text-slate-700'}`}>
+          Bloqueadas
+        </span>
+      </div>
+
+      <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+
+      {/* Habilitadas (todos los reparos en VERIFICACIÓN RESUELTO o FINALIZADO) */}
+      <div
+        onClick={() => handleClick('enabled')}
+        className={`flex items-center gap-2 px-2.5 py-1 rounded transition-all select-none cursor-pointer hover:bg-emerald-50/90 active:scale-98 ${
+          activeFilter === 'enabled' ? 'bg-emerald-100/90 ring-2 ring-emerald-500/70 shadow-2xs' : ''
+        }`}
+        title="CTOs habilitadas para trabajar: todos sus reparos asociados están en VERIFICACIÓN RESUELTO o FINALIZADO"
+      >
+        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+        <span
+          className={`font-semibold text-sm px-1.5 py-0.5 rounded font-mono transition-colors ${
+            activeFilter === 'enabled'
+              ? 'bg-emerald-600 text-white shadow-2xs'
+              : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+          }`}
+        >
+          {metrics.enabledAfterRepairs}
+        </span>
+        <span className={`font-medium ${activeFilter === 'enabled' ? 'text-emerald-900 font-bold' : 'text-slate-700'}`}>
+          Habilitadas
         </span>
       </div>
 

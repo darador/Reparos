@@ -9,10 +9,12 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Edit3,
   Layers,
+  Lock,
   MessageSquare,
   Radio,
   Wrench
@@ -163,8 +165,16 @@ export function Mop2Table({
           <tbody>
             {ctos.map((cto, index) => {
               const isEven = index % 2 === 0;
-              const counts = cto.repairCounts || { total: 0, open: 0, closed: 0, hasMassive: false };
+              const counts = cto.repairCounts || {
+                total: 0,
+                open: 0,
+                pending: 0,
+                verification: 0,
+                closed: 0,
+                hasMassive: false
+              };
               const needsVerify = cto.needsClosureVerification;
+              const readiness = cto.activityReadiness || 'available';
 
               // Agrupación visual determinística por SIGEST + POLÍGONO (mismo patrón que RepairTable)
               const groupKey = getProjectGroupKey(cto.sigest, cto.poligono);
@@ -271,7 +281,7 @@ export function Mop2Table({
                     </div>
                   </td>
 
-                  {/* 9. Reparos + Alerta VERIFICAR CIERRE */}
+                  {/* 9. Reparos + Habilitación Operativa + Alerta VERIFICAR CIERRE */}
                   <td>
                     <div className="flex flex-col items-start gap-1">
                       <button
@@ -280,27 +290,33 @@ export function Mop2Table({
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold border transition-all cursor-pointer shadow-2xs ${
                           needsVerify
                             ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-400'
-                            : counts.open > 0
+                            : readiness === 'blocked'
                             ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300'
-                            : counts.total > 0
+                            : readiness === 'enabled' && counts.verification > 0
+                            ? 'bg-blue-50 hover:bg-blue-100 text-blue-800 border-blue-300'
+                            : readiness === 'enabled'
                             ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
                             : 'bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border-slate-300 hover:border-blue-400'
                         }`}
                         title={
                           needsVerify
                             ? MOP2_VERIFY_CLOSURE_EXPLANATION
-                            : counts.total > 0
-                            ? `${counts.total} reparo(s) vinculado(s) (${counts.open} abiertos, ${counts.closed} finalizados). Haz clic para ver o gestionar.`
-                            : 'Ver o asociar reparos para esta CTO'
+                            : readiness === 'blocked'
+                            ? `CTO bloqueada: ${counts.pending} reparo(s) en PENDIENTE (${counts.total} totales). Haz clic para ver o gestionar.`
+                            : readiness === 'enabled'
+                            ? `CTO habilitada para trabajar: ${counts.verification} en VERIFICACIÓN RESUELTO, ${counts.closed} FINALIZADO(s). Haz clic para ver.`
+                            : 'Sin reparos asociados. Disponible según sus actividades.'
                         }
                       >
                         <Wrench
                           className={`h-3.5 w-3.5 ${
                             needsVerify
                               ? 'text-amber-700'
-                              : counts.open > 0
+                              : readiness === 'blocked'
                               ? 'text-rose-600'
-                              : counts.total > 0
+                              : readiness === 'enabled' && counts.verification > 0
+                              ? 'text-blue-600'
+                              : readiness === 'enabled'
                               ? 'text-emerald-600'
                               : 'text-slate-500'
                           }`}
@@ -310,9 +326,11 @@ export function Mop2Table({
                           className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold ${
                             needsVerify
                               ? 'bg-amber-600 text-white'
-                              : counts.open > 0
+                              : readiness === 'blocked'
                               ? 'bg-rose-600 text-white'
-                              : counts.total > 0
+                              : readiness === 'enabled' && counts.verification > 0
+                              ? 'bg-blue-600 text-white'
+                              : readiness === 'enabled'
                               ? 'bg-emerald-600 text-white'
                               : 'bg-slate-200 text-slate-700'
                           }`}
@@ -329,17 +347,53 @@ export function Mop2Table({
                         )}
                       </button>
 
-                      {needsVerify && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenRepairs(cto)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-extrabold tracking-wide uppercase shadow-2xs transition-colors cursor-pointer"
-                          title={MOP2_VERIFY_CLOSURE_EXPLANATION}
-                        >
-                          <AlertTriangle className="h-3 w-3 shrink-0" />
-                          <span>VERIFICAR CIERRE</span>
-                        </button>
-                      )}
+                      {/* Indicador de habilitación operativa (Bloqueada / Habilitada / Disponible) */}
+                      <div className="flex flex-wrap items-center gap-1">
+                        {readiness === 'blocked' && (
+                          <span
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300 text-[10px] font-bold uppercase tracking-wide whitespace-nowrap"
+                            title={`CTO bloqueada por ${counts.pending} reparo(s) en PENDIENTE. No habilitada para retomar actividades.`}
+                          >
+                            <Lock className="h-2.5 w-2.5 shrink-0" />
+                            <span>Bloqueada</span>
+                          </span>
+                        )}
+
+                        {readiness === 'enabled' && (
+                          <span
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-bold uppercase tracking-wide whitespace-nowrap"
+                            title={
+                              counts.verification > 0
+                                ? 'Actividad habilitada: todos los reparos asociados están en VERIFICACIÓN RESUELTO o FINALIZADO. Puede retomar instalación/certificación.'
+                                : 'Actividad habilitada: reparos asociados finalizados. Puede continuar instalación/certificación.'
+                            }
+                          >
+                            <CheckCircle2 className="h-2.5 w-2.5 shrink-0 text-emerald-700" />
+                            <span>Habilitada</span>
+                          </span>
+                        )}
+
+                        {readiness === 'available' && (
+                          <span
+                            className="inline-flex items-center text-[10px] font-medium text-slate-500 px-1"
+                            title="Sin reparos asociados. Disponible según sus actividades de instalación y certificación."
+                          >
+                            Disponible
+                          </span>
+                        )}
+
+                        {needsVerify && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenRepairs(cto)}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-extrabold tracking-wide uppercase shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                            title={MOP2_VERIFY_CLOSURE_EXPLANATION}
+                          >
+                            <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                            <span>VERIFICAR CIERRE</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </td>
                 </tr>

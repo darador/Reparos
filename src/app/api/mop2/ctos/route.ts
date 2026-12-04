@@ -1,4 +1,8 @@
-import { evaluateMop2CtoPermanence } from '@/lib/mop2/rules';
+import {
+  classifyRepairStatusBucket,
+  evaluateMop2CtoPermanence,
+  Mop2RepairStateBucket
+} from '@/lib/mop2/rules';
 import { isMigrationMissingError } from '@/lib/mop2/server-auth';
 import { Mop2BoardCto, Mop2CtoRepairCount, Mop2Metrics } from '@/lib/mop2/types';
 import { createClient } from '@/lib/supabase/server';
@@ -91,7 +95,7 @@ export async function GET(request: NextRequest) {
       statusMap.set(s.id, { name: s.name, category: s.category });
     });
 
-    const repairClosedMap = new Map<string, boolean>();
+    const repairBucketMap = new Map<string, Mop2RepairStateBucket>();
     const repairCtoCountMap = new Map<string, number>();
 
     if (links.length > 0) {
@@ -118,8 +122,8 @@ export async function GET(request: NextRequest) {
 
         (repBatch || []).forEach((r: any) => {
           const st = statusMap.get(r.current_status_id);
-          const isClosed = st?.category === 'closed' || st?.name?.toUpperCase() === 'FINALIZADO';
-          repairClosedMap.set(r.id, isClosed);
+          const bucket = classifyRepairStatusBucket(st?.name, st?.category);
+          repairBucketMap.set(r.id, bucket);
         });
       }
     }
@@ -128,18 +132,30 @@ export async function GET(request: NextRequest) {
     const ctoIdsWithOpenRepairs = new Set<string>();
 
     links.forEach((l) => {
-      if (!repairClosedMap.has(l.repair_id)) return;
-      const isClosed = repairClosedMap.get(l.repair_id) === true;
+      const bucket = repairBucketMap.get(l.repair_id);
+      if (!bucket) return;
       const peerCount = repairCtoCountMap.get(l.repair_id) || 1;
       const isMassive = l.link_type === 'masiva' || peerCount > 1;
 
       if (!countsByCto[l.mop_cto_id]) {
-        countsByCto[l.mop_cto_id] = { total: 0, open: 0, closed: 0, hasMassive: false };
+        countsByCto[l.mop_cto_id] = {
+          total: 0,
+          open: 0,
+          pending: 0,
+          verification: 0,
+          closed: 0,
+          hasMassive: false
+        };
       }
       countsByCto[l.mop_cto_id].total += 1;
-      if (isClosed) {
+      if (bucket === 'closed') {
         countsByCto[l.mop_cto_id].closed += 1;
+      } else if (bucket === 'verification') {
+        countsByCto[l.mop_cto_id].verification += 1;
+        countsByCto[l.mop_cto_id].open += 1;
+        ctoIdsWithOpenRepairs.add(l.mop_cto_id);
       } else {
+        countsByCto[l.mop_cto_id].pending += 1;
         countsByCto[l.mop_cto_id].open += 1;
         ctoIdsWithOpenRepairs.add(l.mop_cto_id);
       }
@@ -184,7 +200,14 @@ export async function GET(request: NextRequest) {
     const centSet = new Set<string>();
 
     candidateMap.forEach((cto) => {
-      const counts = countsByCto[cto.id] || { total: 0, open: 0, closed: 0, hasMassive: false };
+      const counts = countsByCto[cto.id] || {
+        total: 0,
+        open: 0,
+        pending: 0,
+        verification: 0,
+        closed: 0,
+        hasMassive: false
+      };
       const evalRes = evaluateMop2CtoPermanence(cto, counts);
 
       if (!evalRes.shouldRemainVisible) return;
@@ -195,6 +218,7 @@ export async function GET(request: NextRequest) {
       visibleAll.push({
         ...cto,
         repairCounts: counts,
+        activityReadiness: evalRes.activityReadiness,
         needsClosureVerification: evalRes.needsClosureVerification,
         isInstCompleted: evalRes.isInstCompleted,
         isCertCompleted: evalRes.isCertCompleted
@@ -228,6 +252,8 @@ export async function GET(request: NextRequest) {
     const metrics: Mop2Metrics = {
       total: baseFiltered.length,
       withOpenRepairs: baseFiltered.filter((c) => c.repairCounts.open > 0).length,
+      blockedByRepairs: baseFiltered.filter((c) => c.activityReadiness === 'blocked').length,
+      enabledAfterRepairs: baseFiltered.filter((c) => c.activityReadiness === 'enabled').length,
       verifyClosure: baseFiltered.filter((c) => c.needsClosureVerification).length,
       pendingInstallation: baseFiltered.filter((c) => !c.isInstCompleted && !c.needsClosureVerification).length,
       pendingCertification: baseFiltered.filter(
@@ -237,7 +263,11 @@ export async function GET(request: NextRequest) {
 
     // 7. Aplicar filtro de métrica interactiva
     let finalFiltered = baseFiltered;
-    if (metricFilter === 'with_repairs') {
+    if (metricFilter === 'blocked') {
+      finalFiltered = baseFiltered.filter((c) => c.activityReadiness === 'blocked');
+    } else if (metricFilter === 'enabled') {
+      finalFiltered = baseFiltered.filter((c) => c.activityReadiness === 'enabled');
+    } else if (metricFilter === 'with_repairs') {
       finalFiltered = baseFiltered.filter((c) => c.repairCounts.open > 0);
     } else if (metricFilter === 'verify_closure') {
       finalFiltered = baseFiltered.filter((c) => c.needsClosureVerification);

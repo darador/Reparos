@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { RepairType } from '@/lib/types/database';
 import {
+  classifyRepairStatusBucket,
+  evaluateMop2ActivityReadiness,
   MOP2_FIXED_RESPONSIBLES,
   MOP2_OTHER_RESPONSIBLE_VALUE,
   MOP2_VERIFY_CLOSURE_EXPLANATION
@@ -21,6 +23,7 @@ import {
   Layers,
   Link2,
   Loader2,
+  Lock,
   MessageSquare,
   Plus,
   Search,
@@ -132,12 +135,36 @@ export function Mop2CtoRepairsModal({
     return () => clearTimeout(timer);
   }, [isOpen, cto?.id, activeTab, existingSearch, onlySameProject]);
 
+  useEffect(() => {
+    if (!isOpen || !cto) return;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadCtoRepairs();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [isOpen, cto?.id]);
+
   if (!isOpen || !cto) return null;
 
-  const openCount = repairs.filter(
-    (r) => r.status_category !== 'closed' && r.status_name.toUpperCase() !== 'FINALIZADO'
-  ).length;
-  const closedCount = repairs.length - openCount;
+  let pendingCount = 0;
+  let verificationCount = 0;
+  let closedCount = 0;
+  repairs.forEach((r) => {
+    const bucket = classifyRepairStatusBucket(r.status_name, r.status_category);
+    if (bucket === 'closed') closedCount += 1;
+    else if (bucket === 'verification') verificationCount += 1;
+    else pendingCount += 1;
+  });
+
+  const openCount = pendingCount + verificationCount;
+  const liveReadiness = evaluateMop2ActivityReadiness({
+    total: repairs.length,
+    pending: pendingCount,
+    verification: verificationCount,
+    closed: closedCount
+  });
   const showVerifyClosureBanner =
     (cto.isInstCompleted && cto.isCertCompleted && openCount > 0) ||
     (cto.needsClosureVerification && openCount > 0);
@@ -323,18 +350,67 @@ export function Mop2CtoRepairsModal({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
             <span className="bg-white border border-slate-300 px-2 py-0.5 rounded text-slate-700 font-bold">
               Total: {repairs.length}
             </span>
-            <span className="bg-amber-50 border border-amber-200 px-2 py-0.5 rounded text-amber-900 font-bold">
-              Abiertos: {openCount}
+            <span className="bg-rose-50 border border-rose-200 px-2 py-0.5 rounded text-rose-900 font-bold">
+              Pendientes: {pendingCount}
+            </span>
+            <span className="bg-blue-50 border border-blue-200 px-2 py-0.5 rounded text-blue-900 font-bold">
+              Verif. Resuelto: {verificationCount}
             </span>
             <span className="bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded text-emerald-900 font-bold">
               Finalizados: {closedCount}
             </span>
           </div>
         </div>
+
+        {/* Indicador de habilitación operativa en tiempo real */}
+        {!isLoading && (
+          <div
+            className={`border-b px-4 py-2 text-xs flex items-start gap-2 shrink-0 ${
+              liveReadiness === 'blocked'
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : liveReadiness === 'enabled'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-slate-50/70 border-slate-200 text-slate-700'
+            }`}
+          >
+            {liveReadiness === 'blocked' ? (
+              <>
+                <Lock className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-extrabold uppercase tracking-wide text-[11px]">
+                    CTO BLOQUEADA
+                  </span>{' '}
+                  — Tiene <strong>{pendingCount}</strong> reparo(s) en estado <strong>PENDIENTE</strong>. No está habilitada para retomar sus actividades hasta que pasen a <strong>VERIFICACIÓN RESUELTO</strong> o <strong>FINALIZADO</strong>.
+                </div>
+              </>
+            ) : liveReadiness === 'enabled' ? (
+              <>
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-extrabold uppercase tracking-wide text-[11px]">
+                    ACTIVIDAD HABILITADA
+                  </span>{' '}
+                  — Todos los reparos asociados se encuentran en{' '}
+                  <strong>VERIFICACIÓN RESUELTO</strong> o <strong>FINALIZADO</strong>. La CTO está habilitada para retomar instalación y/o certificación (estas actividades continúan siendo independientes).
+                </div>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold uppercase tracking-wide text-[11px]">
+                    DISPONIBLE
+                  </span>{' '}
+                  — Sin reparos asociados. Disponible según el estado de sus actividades de instalación y certificación.
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Alerta contextual VERIFICAR CIERRE */}
         {showVerifyClosureBanner && (
