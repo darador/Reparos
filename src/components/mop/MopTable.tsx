@@ -177,18 +177,18 @@ export function MopTable({
                 {renderSortHeader('cto', '3. CTO', 'min-w-[90px]')}
                 {/* 4. Pelo */}
                 <th>4. Pelo</th>
-                {/* 5. Instalación CTO (TOA) */}
-                <th>5. Instalación CTO (TOA)</th>
-                {/* 6. Certificación CTO (TOA) */}
-                <th>6. Certificación CTO (TOA)</th>
-                {/* 7. Responsable CTO */}
-                {renderSortHeader('responsable', '7. Responsable CTO', 'min-w-[130px]')}
-                {/* 8. Estado */}
-                {renderSortHeader('estado', canEdit ? '8. Estado' : '8. Estado (Solo lectura)', 'min-w-[140px]')}
-                {/* 9. Observación */}
-                <th className="min-w-[180px]">9. Observación</th>
-                {/* 10. F Certif. HUB */}
-                {renderSortHeader('f_certif_hub', '10. F Certif. HUB', 'min-w-[115px]')}
+                {/* 5. F Certif. HUB */}
+                {renderSortHeader('f_certif_hub', '5. F Certif. HUB', 'min-w-[115px]')}
+                {/* 6. Instalación CTO (TOA) */}
+                <th>6. Instalación CTO (TOA)</th>
+                {/* 7. Certificación CTO (TOA) */}
+                <th>7. Certificación CTO (TOA)</th>
+                {/* 8. Responsable CTO */}
+                {renderSortHeader('responsable', '8. Responsable CTO', 'min-w-[130px]')}
+                {/* 9. Estado */}
+                {renderSortHeader('estado', canEdit ? '9. Estado' : '9. Estado (Solo lectura)', 'min-w-[140px]')}
+                {/* 10. Observación */}
+                <th className="min-w-[180px]">10. Observación</th>
               </tr>
             )}
           </thead>
@@ -346,17 +346,22 @@ export function MopTable({
                     {cto.pelo || '-'}
                   </td>
 
-                  {/* 5. Instalación CTO (TOA) */}
+                  {/* 5. F Certif. HUB */}
+                  <td className="font-mono text-xs whitespace-nowrap text-slate-700">
+                    {cto.f_certif_hub || <span className="text-slate-400">-</span>}
+                  </td>
+
+                  {/* 6. Instalación CTO (TOA) */}
                   <td className="text-slate-700 text-xs">
                     {cto.instalacion_toa || '-'}
                   </td>
 
-                  {/* 6. Certificación CTO (TOA) */}
+                  {/* 7. Certificación CTO (TOA) */}
                   <td className="text-slate-700 text-xs">
                     {cto.certificacion_toa || '-'}
                   </td>
 
-                  {/* 7. Responsable CTO */}
+                  {/* 8. Responsable CTO */}
                   <td>
                     {cto.responsable_cto ? (
                       <span className="font-semibold text-slate-800 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded text-xs">
@@ -415,11 +420,6 @@ export function MopTable({
                         <Edit3 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                  </td>
-
-                  {/* 10. F Certif. HUB */}
-                  <td className="font-mono text-xs whitespace-nowrap text-slate-700">
-                    {cto.f_certif_hub || <span className="text-slate-400">-</span>}
                   </td>
                 </tr>
               );

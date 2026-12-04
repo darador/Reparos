@@ -300,6 +300,21 @@ export async function GET(request: NextRequest) {
       if (sortColumn === 'responsable') {
         return (a.responsable_cto || '').localeCompare(b.responsable_cto || '', 'es') * dir;
       }
+      if (sortColumn === 'f_certif_hub') {
+        const toSortVal = (v?: string | null) => {
+          const s = (v || '').trim();
+          if (!s) return '';
+          const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+          if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+          return s;
+        };
+        const va = toSortVal(a.f_certif_hub);
+        const vb = toSortVal(b.f_certif_hub);
+        if (!va && !vb) return 0;
+        if (!va) return 1;
+        if (!vb) return -1;
+        return va.localeCompare(vb, 'es') * dir;
+      }
       // Por defecto: Sigest -> Polígono -> CTO
       const cmpSigest = (a.sigest || '').localeCompare(b.sigest || '', 'es', { numeric: true });
       if (cmpSigest !== 0) return cmpSigest * dir;

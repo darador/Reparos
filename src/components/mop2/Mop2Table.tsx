@@ -153,11 +153,12 @@ export function Mop2Table({
               {renderSortHeader('central', '2. Central', 'min-w-[95px]')}
               {renderSortHeader('cto', '3. CTO', 'min-w-[90px]')}
               <th>4. Pelo</th>
-              <th>5. Instalación CTO (TOA)</th>
-              <th>6. Certificación CTO (TOA)</th>
-              {renderSortHeader('responsable', '7. Responsable CTO', 'min-w-[130px]')}
-              {renderSortHeader('reparos', '8. Reparos', 'min-w-[165px]')}
-              <th className="min-w-[175px]">9. Observación</th>
+              {renderSortHeader('f_certif_hub', '5. F Certif. HUB', 'min-w-[115px]')}
+              <th>6. Instalación CTO (TOA)</th>
+              <th>7. Certificación CTO (TOA)</th>
+              {renderSortHeader('responsable', '8. Responsable CTO', 'min-w-[130px]')}
+              {renderSortHeader('reparos', '9. Reparos', 'min-w-[165px]')}
+              <th className="min-w-[175px]">10. Observación</th>
             </tr>
           </thead>
           <tbody>
@@ -227,21 +228,26 @@ export function Mop2Table({
                   {/* 4. Pelo */}
                   <td className="font-mono text-slate-700 text-xs">{cto.pelo || '-'}</td>
 
-                  {/* 5. Instalación CTO (TOA) */}
+                  {/* 5. F Certif. HUB */}
+                  <td className="font-mono text-xs whitespace-nowrap text-slate-700">
+                    {cto.f_certif_hub || <span className="text-slate-400">-</span>}
+                  </td>
+
+                  {/* 6. Instalación CTO (TOA) */}
                   <td className="text-xs">
                     <span className={getToaActivityBadgeClass(cto.isInstCompleted, cto.instalacion_toa)}>
                       {cto.instalacion_toa || '-'}
                     </span>
                   </td>
 
-                  {/* 6. Certificación CTO (TOA) */}
+                  {/* 7. Certificación CTO (TOA) */}
                   <td className="text-xs">
                     <span className={getToaActivityBadgeClass(cto.isCertCompleted, cto.certificacion_toa)}>
                       {cto.certificacion_toa || '-'}
                     </span>
                   </td>
 
-                  {/* 7. Responsable CTO */}
+                  {/* 8. Responsable CTO */}
                   <td>
                     {cto.responsable_cto ? (
                       <span
