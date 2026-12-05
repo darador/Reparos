@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { mopService } from '@/lib/mop/service';
 import { formatMop2ResponsableName, MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
 import { Mop2BoardCto } from '@/lib/mop2/types';
@@ -33,30 +33,20 @@ interface Mop2TableProps {
   isLoading?: boolean;
 }
 
-// Misma paleta de agrupación por proyecto utilizada en RepairTable.tsx
+// Paleta de alto contraste entre colores consecutivos (mismo criterio visual que RepairTable.tsx)
 const GROUP_THEMES = [
-  { border: 'border-l-indigo-600' },
-  { border: 'border-l-emerald-600' },
-  { border: 'border-l-violet-600' },
-  { border: 'border-l-amber-500' },
-  { border: 'border-l-teal-600' },
-  { border: 'border-l-rose-500' },
-  { border: 'border-l-cyan-600' },
   { border: 'border-l-blue-600' },
+  { border: 'border-l-amber-500' },
+  { border: 'border-l-emerald-600' },
+  { border: 'border-l-rose-500' },
+  { border: 'border-l-violet-600' },
+  { border: 'border-l-teal-600' },
+  { border: 'border-l-orange-500' },
+  { border: 'border-l-fuchsia-600' },
 ];
 
 function getProjectGroupKey(sigest?: string | null, poligono?: string | null): string {
   return `${(sigest || '').trim().toUpperCase()}|${(poligono || '').trim().toUpperCase()}`;
-}
-
-// Índice determinístico por clave SIGEST + POLÍGONO para mantener el mismo color
-// incluso al filtrar, cambiar de página u ordenar por otras columnas.
-function getGroupThemeIndex(groupKey: string): number {
-  let hash = 0;
-  for (let i = 0; i < groupKey.length; i++) {
-    hash = (hash * 31 + groupKey.charCodeAt(i)) >>> 0;
-  }
-  return hash % GROUP_THEMES.length;
 }
 
 function isToaActivityPending(value?: string | null): boolean {
@@ -96,6 +86,33 @@ export function Mop2Table({
   const [editingObservacionCto, setEditingObservacionCto] = useState<Mop2BoardCto | null>(null);
   const [observacionText, setObservacionText] = useState<string>('');
   const [isSavingObs, setIsSavingObs] = useState<boolean>(false);
+
+  // Asignación secuencial por SIGEST + POLÍGONO (mismo patrón que RepairTable.tsx):
+  // - Todas las filas del mismo SIGEST + POLÍGONO comparten el mismo color.
+  // - Cada cambio de SIGEST + POLÍGONO avanza al siguiente color de alto contraste,
+  //   evitando colisiones entre grupos consecutivos.
+  const projectGroupIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    let counter = 0;
+    let prevColorIdx = -1;
+
+    ctos.forEach((c) => {
+      const key = getProjectGroupKey(c.sigest, c.poligono);
+      let colorIdx = map.get(key);
+      if (colorIdx === undefined) {
+        colorIdx = counter % GROUP_THEMES.length;
+        if (colorIdx === prevColorIdx) {
+          counter += 1;
+          colorIdx = counter % GROUP_THEMES.length;
+        }
+        map.set(key, colorIdx);
+        counter += 1;
+      }
+      prevColorIdx = colorIdx;
+    });
+
+    return map;
+  }, [ctos]);
 
   const handleOpenObservacion = (cto: Mop2BoardCto) => {
     setEditingObservacionCto(cto);
@@ -175,14 +192,14 @@ export function Mop2Table({
               const needsVerify = cto.needsClosureVerification;
               const readiness = cto.activityReadiness || 'available';
 
-              // Agrupación visual determinística por SIGEST + POLÍGONO (mismo patrón que RepairTable)
+              // Agrupación visual por SIGEST + POLÍGONO (mismo patrón que RepairTable)
               const groupKey = getProjectGroupKey(cto.sigest, cto.poligono);
               const prevGroupKey =
                 index > 0
                   ? getProjectGroupKey(ctos[index - 1].sigest, ctos[index - 1].poligono)
                   : null;
               const isFirstRowOfGroup = index > 0 && groupKey !== prevGroupKey;
-              const groupTheme = GROUP_THEMES[getGroupThemeIndex(groupKey)];
+              const groupTheme = GROUP_THEMES[projectGroupIndexMap.get(groupKey) ?? 0];
 
               const rowBgClass = needsVerify
                 ? 'bg-amber-50/75 hover:bg-amber-100/60'
