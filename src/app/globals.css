@@ -61,3 +61,45 @@
 .data-table td {
   @apply px-2 py-1.5 border-b border-slate-100 align-middle text-slate-800 text-xs;
 }
+
+/* Top-layer popover for historical polygon repairs in Pendiente MOP 2.0 */
+.mop2-historical-trigger[interestfor] {
+  --interest-delay-start: 0.15s;
+  interest-delay-start: var(--interest-delay-start);
+  --interest-delay-end: 0.18s;
+  interest-delay-end: var(--interest-delay-end);
+}
+
+[popover].mop2-historical-popover {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  transform-origin: top left;
+}
+
+[popover].mop2-historical-popover:is(:popover-open, .\:popover-open) {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@starting-style {
+  [popover].mop2-historical-popover:popover-open {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [popover].mop2-historical-popover {
+    transition: opacity 0.15s ease, transform 0.15s ease, display 0.15s ease, overlay 0.15s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+
+@supports (position-area: block-end) {
+  [popover].mop2-historical-popover {
+    inset: auto;
+    margin: 6px 0 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}

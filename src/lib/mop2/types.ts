@@ -69,12 +69,22 @@ export interface Mop2CtoRepairCount {
   hasMassive: boolean;
 }
 
+export interface Mop2HistoricalRepair {
+  id: string;
+  repair_type_name: string;
+  description: string;
+  status_name: string;
+  status_category: StatusCategory;
+  created_at: string;
+}
+
 export interface Mop2BoardCto extends MopCto {
   repairCounts: Mop2CtoRepairCount;
   activityReadiness: Mop2ActivityReadiness;
   needsClosureVerification: boolean;
   isInstCompleted: boolean;
   isCertCompleted: boolean;
+  historicalRepairs?: Mop2HistoricalRepair[];
 }
 
 export interface Mop2Metrics {

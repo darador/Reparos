@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { mopService } from '@/lib/mop/service';
 import { formatMop2ResponsableName, MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
 import { Mop2BoardCto } from '@/lib/mop2/types';
+import { Mop2HistoricalRepairsBadge } from '@/components/mop2/Mop2HistoricalRepairsBadge';
 import {
   AlertTriangle,
   ArrowDown,
@@ -226,6 +227,13 @@ export function Mop2Table({
                       <span className="font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1 py-0.2 rounded text-[11px] shadow-2xs">
                         {cto.poligono}
                       </span>
+                      {cto.historicalRepairs && cto.historicalRepairs.length > 0 && (
+                        <Mop2HistoricalRepairsBadge
+                          sigest={cto.sigest}
+                          poligono={cto.poligono}
+                          repairs={cto.historicalRepairs}
+                        />
+                      )}
                     </div>
                     <div className="text-[10px] text-slate-400 mt-0.5 font-sans">
                       Pestaña: <span className="font-medium text-slate-600">{cto.categoria_origen}</span>

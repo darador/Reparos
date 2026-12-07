@@ -4,9 +4,14 @@ import {
   Mop2RepairStateBucket
 } from '@/lib/mop2/rules';
 import { isMigrationMissingError } from '@/lib/mop2/server-auth';
-import { Mop2BoardCto, Mop2CtoRepairCount, Mop2Metrics } from '@/lib/mop2/types';
+import {
+  Mop2BoardCto,
+  Mop2CtoRepairCount,
+  Mop2HistoricalRepair,
+  Mop2Metrics
+} from '@/lib/mop2/types';
 import { createClient } from '@/lib/supabase/server';
-import { MopCto } from '@/lib/types/database';
+import { MopCto, StatusCategory } from '@/lib/types/database';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -327,13 +332,118 @@ export async function GET(request: NextRequest) {
     const fromIdx = (page - 1) * pageSize;
     const paginated = finalFiltered.slice(fromIdx, fromIdx + pageSize);
 
+    // 9. Identificar reparos históricos abiertos SIN vinculación directa a ninguna CTO
+    //    para los SIGEST / Polígonos presentes en la página actual (exclusivamente informativo,
+    //    no altera repairCounts, bloqueos, permanencia ni métricas).
+    const normalizeGroupKey = (sig?: string | null, pol?: string | null) =>
+      `${(sig || '').trim().toUpperCase()}|${(pol || '').trim().toUpperCase()}`;
+
+    const pageGroupKeys = new Set<string>();
+    paginated.forEach((c) => {
+      const k = normalizeGroupKey(c.sigest, c.poligono);
+      if (k !== '|') pageGroupKeys.add(k);
+    });
+
+    const historicalByGroup = new Map<string, Mop2HistoricalRepair[]>();
+
+    if (pageGroupKeys.size > 0) {
+      const [projectsRes, typesRes] = await Promise.all([
+        fetchAllRows<{ id: string; sigest: string; poligono: string }>((from, to) =>
+          supabase.from('projects').select('id, sigest, poligono').range(from, to)
+        ),
+        supabase.from('repair_types').select('id, name')
+      ]);
+
+      const projectKeyById = new Map<string, string>();
+      const matchingProjectIds: string[] = [];
+
+      if (!projectsRes.error) {
+        projectsRes.data.forEach((p) => {
+          const k = normalizeGroupKey(p.sigest, p.poligono);
+          if (pageGroupKeys.has(k)) {
+            projectKeyById.set(p.id, k);
+            matchingProjectIds.push(p.id);
+          }
+        });
+      }
+
+      if (matchingProjectIds.length > 0) {
+        const typeMap = new Map<string, string>();
+        (typesRes.data || []).forEach((t: any) => typeMap.set(t.id, t.name));
+
+        // Conjunto exacto de reparos que ya poseen al menos una vinculación directa a una CTO
+        const linkedRepairIds = new Set<string>(links.map((l) => l.repair_id));
+
+        const BATCH = 200;
+        for (let i = 0; i < matchingProjectIds.length; i += BATCH) {
+          const batchProjIds = matchingProjectIds.slice(i, i + BATCH);
+          const repRes = await fetchAllRows<{
+            id: string;
+            project_id: string;
+            repair_type_id?: string | null;
+            description: string;
+            current_status_id: string;
+            created_at: string;
+          }>((from, to) =>
+            supabase
+              .from('repairs')
+              .select('id, project_id, repair_type_id, description, current_status_id, created_at')
+              .in('project_id', batchProjIds)
+              .range(from, to)
+          );
+
+          if (!repRes.error) {
+            repRes.data.forEach((r) => {
+              // Excluir reparos que ya tienen vinculación directa con alguna CTO
+              if (linkedRepairIds.has(r.id)) return;
+
+              const st = statusMap.get(r.current_status_id) || {
+                name: 'PENDIENTE',
+                category: 'pending'
+              };
+              // Excluir reparos ya finalizados/cerrados en Reparos original
+              if (classifyRepairStatusBucket(st.name, st.category) === 'closed') return;
+
+              const gKey = projectKeyById.get(r.project_id);
+              if (!gKey) return;
+
+              if (!historicalByGroup.has(gKey)) {
+                historicalByGroup.set(gKey, []);
+              }
+              historicalByGroup.get(gKey)!.push({
+                id: r.id,
+                repair_type_name: (r.repair_type_id && typeMap.get(r.repair_type_id)) || 'Otro',
+                description: r.description,
+                status_name: st.name,
+                status_category: (st.category || 'pending') as StatusCategory,
+                created_at: r.created_at
+              });
+            });
+          }
+        }
+
+        // Ordenar reparos históricos de cada polígono del más reciente al más antiguo
+        historicalByGroup.forEach((list) => {
+          list.sort(
+            (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+          );
+        });
+      }
+    }
+
+    const enrichedPaginated: Mop2BoardCto[] = paginated.map((c) => {
+      const gKey = normalizeGroupKey(c.sigest, c.poligono);
+      const hist = historicalByGroup.get(gKey);
+      return hist && hist.length > 0 ? { ...c, historicalRepairs: hist } : c;
+    });
+
     let lastImportDate: string | null = histRes.data?.created_at || null;
     if (!lastImportDate && visibleAll.length > 0) {
       lastImportDate = visibleAll[0].fecha_ultima_importacion || null;
     }
 
     return NextResponse.json({
-      data: paginated,
+      data: enrichedPaginated,
       total,
       metrics,
       filterOptions: {
