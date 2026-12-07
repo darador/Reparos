@@ -1,5 +1,22 @@
-import { Mop2ActivityReadiness, Mop2CtoRepairCount } from '@/lib/mop2/types';
-import { EventType, MopCto, VerificationResult } from '@/lib/types/database';
+import {
+  Mop2ActivityReadiness,
+  Mop2CertCompletoRepairsFilter,
+  Mop2CtoRepairCount
+} from '@/lib/mop2/types';
+import { EventType, MopCategory, MopCto, VerificationResult } from '@/lib/types/database';
+
+export const MOP2_CERT_COMPLETO_CATEGORY = 'CERT COMPLETO' as const;
+
+export type Mop2TabCategoryId = MopCategory | typeof MOP2_CERT_COMPLETO_CATEGORY;
+
+export const MOP2_TAB_CATEGORIES: ReadonlyArray<{ id: Mop2TabCategoryId; label: string }> = [
+  { id: 'Certifcar', label: 'Certificar' },
+  { id: 'Instalar y Certificar', label: 'Instalar y Certificar' },
+  { id: 'Adelantar', label: 'Adelantar' },
+  { id: 'Dem Trab Ter', label: 'Dem Trab Ter' },
+  { id: 'Demorado', label: 'Demorado' },
+  { id: MOP2_CERT_COMPLETO_CATEGORY, label: MOP2_CERT_COMPLETO_CATEGORY }
+];
 
 /**
  * Lista exclusiva de responsables permitidos en el selector "Responsable del reparo"
@@ -304,4 +321,89 @@ export function formatMop2ResponsableName(raw?: string | null): string {
   }
 
   return formatPersonNameShort(trimmed);
+}
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (year < 1900 || year > 2199) return false;
+  if (month < 1 || month > 12) return false;
+  if (day < 1 || day > 31) return false;
+  const d = new Date(year, month - 1, day);
+  return (
+    !isNaN(d.getTime()) &&
+    d.getFullYear() === year &&
+    d.getMonth() === month - 1 &&
+    d.getDate() === day
+  );
+}
+
+/**
+ * Valida si la columna "5 - F. CERT. HUB" (f_certif_hub) contiene una fecha válida.
+ * No calcula ni modifica valores originales ni consulta certificación CTO (TOA).
+ */
+export function hasValidCertHubDate(value?: string | null): boolean {
+  if (!value) return false;
+  const trimmed = String(value).trim();
+  if (!trimmed) return false;
+
+  // Formato DD/MM/AAAA o DD-MM-AAAA (con hora opcional)
+  const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:[\sT].*)?$/);
+  if (dmyMatch) {
+    return isValidCalendarDate(Number(dmyMatch[3]), Number(dmyMatch[2]), Number(dmyMatch[1]));
+  }
+
+  // Formato ISO AAAA-MM-DD (con hora opcional)
+  const ymdMatch = trimmed.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[\sT].*)?$/);
+  if (ymdMatch) {
+    return isValidCalendarDate(Number(ymdMatch[1]), Number(ymdMatch[2]), Number(ymdMatch[3]));
+  }
+
+  // Serial numérico de fecha Excel sin formatear (rango válido 1954-2119)
+  if (/^\d{5}(\.\d+)?$/.test(trimmed)) {
+    const num = Number(trimmed);
+    return Number.isFinite(num) && num > 20000 && num < 80000;
+  }
+
+  return false;
+}
+
+/**
+ * Evalúa si una CTO cumple la selección múltiple de pestañas (unión OR)
+ * incluyendo la categoría virtual "CERT COMPLETO" y sus subfiltros CON REPARO / SIN REPARO.
+ * IMPORTANTE: utiliza exclusivamente repairCounts.total (relaciones reales en repair_cto_links),
+ * nunca reparos históricos del polígono sin CTO vinculada.
+ */
+export function matchesMop2CategorySelection(
+  cto: Pick<MopCto, 'categoria_origen' | 'f_certif_hub'>,
+  repairCountsTotal: number,
+  selectedCategories: string[],
+  certCompletoRepairs: Mop2CertCompletoRepairsFilter = 'all'
+): boolean {
+  // Sin categorías seleccionadas => TODAS (incluye registros con y sin F. CERT. HUB)
+  if (!selectedCategories || selectedCategories.length === 0) {
+    return true;
+  }
+
+  const normalizedSelected = selectedCategories
+    .map((c) => c.trim())
+    .filter((c) => c && c.toLowerCase() !== 'all');
+
+  if (normalizedSelected.length === 0) {
+    return true;
+  }
+
+  for (const cat of normalizedSelected) {
+    if (cat.toUpperCase() === MOP2_CERT_COMPLETO_CATEGORY) {
+      if (!hasValidCertHubDate(cto.f_certif_hub)) continue;
+      if (certCompletoRepairs === 'with' && repairCountsTotal > 0) return true;
+      if (certCompletoRepairs === 'without' && repairCountsTotal === 0) return true;
+      if (certCompletoRepairs === 'all') return true;
+      continue;
+    }
+
+    if (cto.categoria_origen === cat) {
+      return true;
+    }
+  }
+
+  return false;
 }

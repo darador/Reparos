@@ -5,6 +5,7 @@ import {
   CreateMop2RepairResult,
   LinkExistingRepairPayload,
   Mop2BoardCto,
+  Mop2CertCompletoRepairsFilter,
   Mop2CtoRepairCount,
   Mop2CtoWithCounts,
   Mop2ExistingRepairCandidate,
@@ -19,6 +20,8 @@ import { MopCto, RepairType } from '@/lib/types/database';
 
 export interface GetMop2BoardParams {
   categoria?: string;
+  categorias?: string[];
+  certCompletoRepairs?: Mop2CertCompletoRepairsFilter;
   responsable?: string;
   central?: string;
   search?: string;
@@ -56,7 +59,14 @@ class Mop2Service {
    */
   async getMop2BoardCtos(params: GetMop2BoardParams = {}): Promise<GetMop2BoardResult> {
     const sp = new URLSearchParams();
-    if (params.categoria && params.categoria !== 'all') sp.set('categoria', params.categoria);
+    if (params.categorias && params.categorias.length > 0) {
+      sp.set('categorias', params.categorias.join(','));
+    } else if (params.categoria && params.categoria !== 'all') {
+      sp.set('categoria', params.categoria);
+    }
+    if (params.certCompletoRepairs && params.certCompletoRepairs !== 'all') {
+      sp.set('certCompletoRepairs', params.certCompletoRepairs);
+    }
     if (params.responsable && params.responsable !== 'all') sp.set('responsable', params.responsable);
     if (params.central && params.central !== 'all') sp.set('central', params.central);
     if (params.search && params.search.trim()) sp.set('search', params.search.trim());

@@ -10,9 +10,20 @@ import { Mop2MetricStrip } from '@/components/mop2/Mop2MetricStrip';
 import { Mop2Table } from '@/components/mop2/Mop2Table';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { getStoredAuthUser } from '@/lib/auth';
-import { formatMop2ResponsableName, MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
+import {
+  formatMop2ResponsableName,
+  MOP2_CERT_COMPLETO_CATEGORY,
+  MOP2_TAB_CATEGORIES,
+  MOP2_VERIFY_CLOSURE_EXPLANATION,
+  Mop2TabCategoryId
+} from '@/lib/mop2/rules';
 import { mop2Service } from '@/lib/mop2/service';
-import { Mop2BoardCto, Mop2MetricFilterKey, Mop2Metrics } from '@/lib/mop2/types';
+import {
+  Mop2BoardCto,
+  Mop2CertCompletoRepairsFilter,
+  Mop2MetricFilterKey,
+  Mop2Metrics
+} from '@/lib/mop2/types';
 import { createClient as createBrowserClient } from '@/lib/supabase/client';
 import { MopCto, RepairType } from '@/lib/types/database';
 import {
@@ -66,9 +77,10 @@ export default function PendienteMop2Page() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
 
-  // Filtros (sin filtro de Estado)
+  // Filtros (selección múltiple de pestañas + CERT COMPLETO con subfiltros)
   const [search, setSearch] = useState<string>('');
-  const [category, setCategory] = useState<string>('all');
+  const [selectedCategories, setSelectedCategories] = useState<Mop2TabCategoryId[]>([]);
+  const [certCompletoRepairs, setCertCompletoRepairs] = useState<Mop2CertCompletoRepairsFilter>('all');
   const [responsable, setResponsable] = useState<string>('all');
   const [central, setCentral] = useState<string>('all');
   const [activeMetricFilter, setActiveMetricFilter] = useState<Mop2MetricFilterKey>('all');
@@ -118,7 +130,8 @@ export default function PendienteMop2Page() {
     setIsLoading(true);
 
     const res = await mop2Service.getMop2BoardCtos({
-      categoria: category,
+      categorias: selectedCategories,
+      certCompletoRepairs,
       responsable,
       central,
       search,
@@ -150,7 +163,18 @@ export default function PendienteMop2Page() {
 
   useEffect(() => {
     loadData();
-  }, [category, responsable, central, activeMetricFilter, search, currentPage, pageSize, sortColumn, sortDirection]);
+  }, [
+    selectedCategories,
+    certCompletoRepairs,
+    responsable,
+    central,
+    activeMetricFilter,
+    search,
+    currentPage,
+    pageSize,
+    sortColumn,
+    sortDirection
+  ]);
 
   // Sincronización en tiempo real al regresar a la pestaña (ej. luego de cambiar estados en /reparos/[id])
   useEffect(() => {
@@ -161,14 +185,26 @@ export default function PendienteMop2Page() {
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [category, responsable, central, activeMetricFilter, search, currentPage, pageSize, sortColumn, sortDirection]);
+  }, [
+    selectedCategories,
+    certCompletoRepairs,
+    responsable,
+    central,
+    activeMetricFilter,
+    search,
+    currentPage,
+    pageSize,
+    sortColumn,
+    sortDirection
+  ]);
 
   const handleOpenReport = async () => {
     setIsLoadingReport(true);
     setIsReportOpen(true);
 
     const res = await mop2Service.getMop2BoardCtos({
-      categoria: category,
+      categorias: selectedCategories,
+      certCompletoRepairs,
       responsable,
       central,
       search,
@@ -186,7 +222,22 @@ export default function PendienteMop2Page() {
   const getActiveFiltersList = () => {
     const list: string[] = ['Vista: Pendiente MOP 2.0'];
     if (search.trim()) list.push(`Búsqueda: "${search.trim()}"`);
-    if (category !== 'all') list.push(`Pestaña: ${category}`);
+    if (selectedCategories.length > 0) {
+      const labels = selectedCategories.map((id) => {
+        const match = MOP2_TAB_CATEGORIES.find((c) => c.id === id);
+        return match ? match.label : id;
+      });
+      list.push(`Pestañas: ${labels.join(' + ')}`);
+      if (selectedCategories.includes(MOP2_CERT_COMPLETO_CATEGORY)) {
+        const subLabel =
+          certCompletoRepairs === 'with'
+            ? 'CON REPARO'
+            : certCompletoRepairs === 'without'
+            ? 'SIN REPARO'
+            : 'CON REPARO + SIN REPARO';
+        list.push(`CERT COMPLETO: ${subLabel}`);
+      }
+    }
     if (responsable !== 'all') {
       list.push(`Responsable CTO: ${formatMop2ResponsableName(responsable) || responsable}`);
     }
@@ -202,9 +253,33 @@ export default function PendienteMop2Page() {
     return list;
   };
 
+  const handleToggleCategory = (catId: Mop2TabCategoryId) => {
+    setSelectedCategories((prev) => {
+      const exists = prev.includes(catId);
+      const next = exists ? prev.filter((c) => c !== catId) : [...prev, catId];
+      // Al ingresar a CERT COMPLETO, seleccionar por defecto CON REPARO y SIN REPARO
+      if (!exists && catId === MOP2_CERT_COMPLETO_CATEGORY) {
+        setCertCompletoRepairs('all');
+      }
+      // Si al desmarcar no queda ninguna categoría activa, vuelve a TODAS ([])
+      if (next.length === 0) {
+        setCertCompletoRepairs('all');
+      }
+      return next;
+    });
+    setCurrentPage(1);
+  };
+
+  const handleSelectAllCategories = () => {
+    setSelectedCategories([]);
+    setCertCompletoRepairs('all');
+    setCurrentPage(1);
+  };
+
   const handleResetFilters = () => {
     setSearch('');
-    setCategory('all');
+    setSelectedCategories([]);
+    setCertCompletoRepairs('all');
     setResponsable('all');
     setCentral('all');
     setActiveMetricFilter('all');
@@ -322,16 +397,19 @@ export default function PendienteMop2Page() {
         onFilterChange={handleMetricFilterChange}
       />
 
-      {/* Filtros de MOP 2.0 (sin filtro de Estado) */}
+      {/* Filtros de MOP 2.0 (pestañas multi-selección + CERT COMPLETO) */}
       <Mop2Filters
         search={search}
         onSearchChange={(val) => {
           setSearch(val);
           setCurrentPage(1);
         }}
-        category={category}
-        onCategoryChange={(val) => {
-          setCategory(val);
+        selectedCategories={selectedCategories}
+        onToggleCategory={handleToggleCategory}
+        onSelectAllCategories={handleSelectAllCategories}
+        certCompletoRepairs={certCompletoRepairs}
+        onCertCompletoRepairsChange={(val) => {
+          setCertCompletoRepairs(val);
           setCurrentPage(1);
         }}
         responsable={responsable}

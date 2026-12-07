@@ -1,11 +1,13 @@
 import {
   classifyRepairStatusBucket,
   evaluateMop2CtoPermanence,
+  matchesMop2CategorySelection,
   Mop2RepairStateBucket
 } from '@/lib/mop2/rules';
 import { isMigrationMissingError } from '@/lib/mop2/server-auth';
 import {
   Mop2BoardCto,
+  Mop2CertCompletoRepairsFilter,
   Mop2CtoRepairCount,
   Mop2HistoricalRepair,
   Mop2Metrics,
@@ -47,7 +49,19 @@ async function fetchAllRows<T>(
 export async function GET(request: NextRequest) {
   try {
     const sp = request.nextUrl.searchParams;
-    const categoria = sp.get('categoria') || 'all';
+    const categoriasParam = sp.get('categorias') || '';
+    const legacyCategoria = sp.get('categoria') || 'all';
+    const selectedCategories = categoriasParam
+      ? categoriasParam
+          .split(',')
+          .map((c) => c.trim())
+          .filter((c) => c && c.toLowerCase() !== 'all')
+      : legacyCategoria && legacyCategoria !== 'all'
+      ? [legacyCategoria.trim()]
+      : [];
+    const rawCertRepairs = sp.get('certCompletoRepairs') || 'all';
+    const certCompletoRepairs: Mop2CertCompletoRepairsFilter =
+      rawCertRepairs === 'with' || rawCertRepairs === 'without' ? rawCertRepairs : 'all';
     const responsable = sp.get('responsable') || 'all';
     const central = sp.get('central') || 'all';
     const search = (sp.get('search') || '').trim().toLowerCase();
@@ -231,11 +245,18 @@ export async function GET(request: NextRequest) {
       });
     });
 
-    // 5. Aplicar filtros de usuario (pestaña, responsable, central, búsqueda)
+    // 5. Aplicar filtros de usuario (pestañas multi-selección OR + responsable, central, búsqueda AND)
     let baseFiltered = visibleAll;
 
-    if (categoria && categoria !== 'all') {
-      baseFiltered = baseFiltered.filter((c) => c.categoria_origen === categoria);
+    if (selectedCategories.length > 0) {
+      baseFiltered = baseFiltered.filter((c) =>
+        matchesMop2CategorySelection(
+          c,
+          c.repairCounts.total,
+          selectedCategories,
+          certCompletoRepairs
+        )
+      );
     }
     if (responsable && responsable !== 'all') {
       baseFiltered = baseFiltered.filter((c) => c.responsable_cto === responsable);

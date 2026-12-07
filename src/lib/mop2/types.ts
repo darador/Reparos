@@ -115,6 +115,8 @@ export type Mop2MetricFilterKey =
   | 'pending_inst'
   | 'pending_cert';
 
+export type Mop2CertCompletoRepairsFilter = 'all' | 'with' | 'without';
+
 export interface Mop2ExistingRepairCandidate {
   id: string;
   project_id: string;
