@@ -7,9 +7,11 @@ import { Mop2BulkRepairModal } from '@/components/mop2/Mop2BulkRepairModal';
 import { Mop2CtoRepairsModal } from '@/components/mop2/Mop2CtoRepairsModal';
 import { Mop2Filters } from '@/components/mop2/Mop2Filters';
 import { Mop2MetricStrip } from '@/components/mop2/Mop2MetricStrip';
+import { Mop2ObrasEmailModal } from '@/components/mop2/Mop2ObrasEmailModal';
 import { Mop2Table } from '@/components/mop2/Mop2Table';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { getStoredAuthUser } from '@/lib/auth';
+import { normalizeObrasPolygonKey } from '@/lib/mop2/email';
 import {
   formatMop2ResponsableName,
   MOP2_CERT_COMPLETO_CATEGORY,
@@ -33,7 +35,8 @@ import {
   FileText,
   GitBranch,
   Layers,
-  LogIn
+  LogIn,
+  Mail
 } from 'lucide-react';
 
 function formatDateTime(dateStr?: string | null): string {
@@ -94,6 +97,7 @@ export default function PendienteMop2Page() {
   // Modales específicos de MOP 2.0
   const [selectedCtoForRepairs, setSelectedCtoForRepairs] = useState<Mop2BoardCto | null>(null);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState<boolean>(false);
+  const [isObrasEmailOpen, setIsObrasEmailOpen] = useState<boolean>(false);
 
   // Reporte
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
@@ -346,6 +350,16 @@ export default function PendienteMop2Page() {
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => setIsObrasEmailOpen(true)}
+            className="inline-flex items-center gap-1.5 text-xs bg-white hover:bg-blue-50 text-blue-800 px-3 py-1.5 rounded font-bold border border-blue-300 shadow-2xs transition-colors cursor-pointer"
+            title="Generar correo consolidado a Obras seleccionando reparos de un mismo SIGEST / Polígono"
+          >
+            <Mail className="h-3.5 w-3.5 text-blue-600" />
+            <span>Generar correo a Obras</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleOpenReport}
             disabled={isLoadingReport}
             className="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1.5 rounded font-semibold border border-slate-300 shadow-2xs transition-colors cursor-pointer"
@@ -459,6 +473,20 @@ export default function PendienteMop2Page() {
         canEdit={isAuthenticated}
         repairTypes={repairTypes}
         onDataChanged={loadData}
+      />
+
+      {/* Modal de generación de correo consolidado a Obras */}
+      <Mop2ObrasEmailModal
+        isOpen={isObrasEmailOpen}
+        onClose={() => setIsObrasEmailOpen(false)}
+        initialPolygonKey={
+          (() => {
+            const keys = Array.from(
+              new Set(ctos.map((c) => normalizeObrasPolygonKey(c.sigest, c.poligono)))
+            ).filter((k) => k !== '|');
+            return keys.length === 1 ? keys[0] : null;
+          })()
+        }
       />
 
       {/* Modal de creación de reparo masivo */}

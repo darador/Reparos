@@ -12,6 +12,7 @@ import {
   Mop2LinkedRepair,
   Mop2MetricFilterKey,
   Mop2Metrics,
+  Mop2ObrasEmailPolygon,
   Mop2PolygonOption
 } from '@/lib/mop2/types';
 import { repository } from '@/lib/store/repository';
@@ -488,6 +489,37 @@ class Mop2Service {
     } catch (err) {
       console.warn('getActiveCtosByPolygon exception:', err);
       return [];
+    }
+  }
+
+  /**
+   * Obtiene los polígonos (SIGEST / Polígono) con sus reparos y CTOs vinculadas
+   * para generar el correo consolidado a Obras.
+   */
+  async getObrasEmailPolygons(
+    includeClosed = false
+  ): Promise<{ polygons: Mop2ObrasEmailPolygon[]; migrationPending: boolean; error?: string }> {
+    try {
+      const qs = includeClosed ? '?includeClosed=true' : '';
+      const res = await fetch(`/api/mop2/obras-email-data${qs}`, { cache: 'no-store' });
+      const json = await res.json();
+      if (!res.ok) {
+        return {
+          polygons: [],
+          migrationPending: false,
+          error: json.error || 'No se pudieron consultar los reparos por polígono.'
+        };
+      }
+      return {
+        polygons: json.polygons || [],
+        migrationPending: Boolean(json.migrationPending)
+      };
+    } catch (err: any) {
+      return {
+        polygons: [],
+        migrationPending: false,
+        error: err?.message || 'Error de conexión al consultar los reparos para el correo.'
+      };
     }
   }
 }

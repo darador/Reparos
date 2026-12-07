@@ -180,3 +180,32 @@ export type Mop2CatalogData = {
   repairTypes: RepairType[];
   repairStatuses: RepairStatus[];
 };
+
+export interface Mop2ObrasEmailRepair {
+  id: string;
+  project_id: string;
+  sigest: string;
+  poligono: string;
+  polygon_key: string;
+  central?: string | null;
+  repair_type_name: string;
+  description: string;
+  observaciones?: string | null;
+  status_name: string;
+  status_category: StatusCategory;
+  responsible_name?: string | null;
+  created_at: string;
+  cto_numbers: string[];
+  ctos_count: number;
+  is_massive: boolean;
+  is_historical_unlinked: boolean;
+}
+
+export interface Mop2ObrasEmailPolygon {
+  polygon_key: string;
+  sigest: string;
+  poligono: string;
+  central?: string | null;
+  repairs_count: number;
+  repairs: Mop2ObrasEmailRepair[];
+}
