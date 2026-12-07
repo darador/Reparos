@@ -78,6 +78,14 @@ export interface Mop2HistoricalRepair {
   created_at: string;
 }
 
+export interface Mop2RepairObservationPreview {
+  text: string;
+  source: 'action' | 'repair_note' | 'repair_description';
+  repair_id: string;
+  event_type?: EventType | null;
+  created_at: string;
+}
+
 export interface Mop2BoardCto extends MopCto {
   repairCounts: Mop2CtoRepairCount;
   activityReadiness: Mop2ActivityReadiness;
@@ -85,6 +93,7 @@ export interface Mop2BoardCto extends MopCto {
   isInstCompleted: boolean;
   isCertCompleted: boolean;
   historicalRepairs?: Mop2HistoricalRepair[];
+  latestRepairObservation?: Mop2RepairObservationPreview | null;
 }
 
 export interface Mop2Metrics {

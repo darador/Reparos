@@ -2,7 +2,11 @@
 
 import React, { useMemo, useState } from 'react';
 import { mopService } from '@/lib/mop/service';
-import { formatMop2ResponsableName, MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
+import {
+  formatMop2ResponsableName,
+  getMop2ActionTypeMeta,
+  MOP2_VERIFY_CLOSURE_EXPLANATION
+} from '@/lib/mop2/rules';
 import { Mop2BoardCto } from '@/lib/mop2/types';
 import { Mop2HistoricalRepairsBadge } from '@/components/mop2/Mop2HistoricalRepairsBadge';
 import {
@@ -390,31 +394,65 @@ export function Mop2Table({
                     </div>
                   </td>
 
-                  {/* 9. Observación (conservada, independiente de repairs.description) */}
+                  {/* 10. Observación (prioriza observación manual de la CTO; si está vacía muestra la última observación del reparo vinculado) */}
                   <td>
-                    <div className="flex items-center justify-between gap-1 max-w-[230px]">
-                      <span
-                        className={`text-xs truncate cursor-pointer hover:underline ${
-                          cto.observacion ? 'text-slate-800' : 'text-slate-400 italic'
-                        }`}
-                        onClick={() => handleOpenObservacion(cto)}
-                        title={
-                          cto.observacion
-                            ? `${cto.observacion} (haz clic para editar/ver)`
-                            : 'Sin observación (haz clic para agregar)'
-                        }
-                      >
-                        {cto.observacion || 'Sin observación'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenObservacion(cto)}
-                        className="p-1 hover:bg-slate-200 rounded text-slate-500 hover:text-blue-600 transition-colors shrink-0 cursor-pointer"
-                        title={cto.observacion ? 'Editar observación' : 'Agregar observación'}
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    {(() => {
+                      const manualObs = (cto.observacion || '').trim();
+                      const repairObs = !manualObs ? cto.latestRepairObservation || null : null;
+                      const repairObsCaption = repairObs
+                        ? repairObs.source === 'action' && repairObs.event_type
+                          ? `${getMop2ActionTypeMeta(repairObs.event_type).label} · #${repairObs.repair_id.slice(0, 8)}`
+                          : repairObs.source === 'repair_note'
+                          ? `Nota reparo · #${repairObs.repair_id.slice(0, 8)}`
+                          : `Reparo #${repairObs.repair_id.slice(0, 8)}`
+                        : null;
+
+                      return (
+                        <div className="flex items-center justify-between gap-1 max-w-[240px]">
+                          <div className="min-w-0 flex-1">
+                            {manualObs ? (
+                              <span
+                                className="block text-xs text-slate-800 truncate cursor-pointer hover:underline"
+                                onClick={() => handleOpenObservacion(cto)}
+                                title={`${manualObs} (haz clic para editar/ver)`}
+                              >
+                                {manualObs}
+                              </span>
+                            ) : repairObs ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenRepairs(cto)}
+                                className="block w-full text-left cursor-pointer group"
+                                title={`${repairObs.text}\n(${repairObsCaption} — haz clic para ver el detalle del reparo)`}
+                              >
+                                <span className="block text-xs text-slate-700 group-hover:text-blue-700 group-hover:underline truncate">
+                                  {repairObs.text}
+                                </span>
+                                <span className="block text-[10px] text-slate-400 truncate">
+                                  {repairObsCaption}
+                                </span>
+                              </button>
+                            ) : (
+                              <span
+                                className="block text-xs text-slate-400 italic truncate cursor-pointer hover:underline"
+                                onClick={() => handleOpenObservacion(cto)}
+                                title="Sin observación (haz clic para agregar)"
+                              >
+                                Sin observación
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenObservacion(cto)}
+                            className="p-1 hover:bg-slate-200 rounded text-slate-500 hover:text-blue-600 transition-colors shrink-0 cursor-pointer"
+                            title={manualObs ? 'Editar observación de la CTO' : 'Agregar observación manual a la CTO'}
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })()}
                   </td>
                 </tr>
               );

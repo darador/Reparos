@@ -8,10 +8,11 @@ import {
   Mop2BoardCto,
   Mop2CtoRepairCount,
   Mop2HistoricalRepair,
-  Mop2Metrics
+  Mop2Metrics,
+  Mop2RepairObservationPreview
 } from '@/lib/mop2/types';
 import { createClient } from '@/lib/supabase/server';
-import { MopCto, StatusCategory } from '@/lib/types/database';
+import { EventType, MopCto, StatusCategory } from '@/lib/types/database';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -431,10 +432,168 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // 10. Calcular la última observación de reparo vinculado para cada CTO de la página
+    //     (se usa en UI solo como respaldo cuando mop_ctos.observacion está vacía).
+    const pageCtoIdsSet = new Set<string>(paginated.map((c) => c.id));
+    const repairIdsByPageCto = new Map<string, string[]>();
+    const uniquePageRepairIdsSet = new Set<string>();
+
+    links.forEach((l) => {
+      if (!pageCtoIdsSet.has(l.mop_cto_id)) return;
+      if (!repairIdsByPageCto.has(l.mop_cto_id)) {
+        repairIdsByPageCto.set(l.mop_cto_id, []);
+      }
+      repairIdsByPageCto.get(l.mop_cto_id)!.push(l.repair_id);
+      uniquePageRepairIdsSet.add(l.repair_id);
+    });
+
+    const latestRepairObsByCto = new Map<string, Mop2RepairObservationPreview>();
+    const uniquePageRepairIds = Array.from(uniquePageRepairIdsSet);
+
+    if (uniquePageRepairIds.length > 0) {
+      const linkedRepairsMap = new Map<
+        string,
+        {
+          id: string;
+          description: string;
+          observaciones?: string | null;
+          created_at: string;
+          updated_at?: string | null;
+          isClosed: boolean;
+        }
+      >();
+      const eventsByRepair = new Map<
+        string,
+        Array<{
+          id: string;
+          repair_id: string;
+          event_type: string;
+          notes?: string | null;
+          created_at: string;
+        }>
+      >();
+
+      const BATCH = 200;
+      for (let i = 0; i < uniquePageRepairIds.length; i += BATCH) {
+        const batchIds = uniquePageRepairIds.slice(i, i + BATCH);
+        const [repDetailRes, repEventsRes] = await Promise.all([
+          supabase
+            .from('repairs')
+            .select('id, description, observaciones, current_status_id, created_at, updated_at')
+            .in('id', batchIds),
+          fetchAllRows<{
+            id: string;
+            repair_id: string;
+            event_type: string;
+            notes?: string | null;
+            created_at: string;
+          }>((from, to) =>
+            supabase
+              .from('repair_events')
+              .select('id, repair_id, event_type, notes, created_at')
+              .in('repair_id', batchIds)
+              .order('created_at', { ascending: false })
+              .range(from, to)
+          )
+        ]);
+
+        (repDetailRes.data || []).forEach((r: any) => {
+          const st = statusMap.get(r.current_status_id);
+          const isClosed = classifyRepairStatusBucket(st?.name, st?.category) === 'closed';
+          linkedRepairsMap.set(r.id, {
+            id: r.id,
+            description: r.description || '',
+            observaciones: r.observaciones || null,
+            created_at: r.created_at,
+            updated_at: r.updated_at || null,
+            isClosed
+          });
+        });
+
+        if (!repEventsRes.error) {
+          repEventsRes.data.forEach((ev) => {
+            if (!eventsByRepair.has(ev.repair_id)) {
+              eventsByRepair.set(ev.repair_id, []);
+            }
+            eventsByRepair.get(ev.repair_id)!.push(ev);
+          });
+        }
+      }
+
+      repairIdsByPageCto.forEach((repIds, ctoId) => {
+        // Prioridad 1: última acción operativa registrada (event_type !== 'creation') con detalle
+        let bestAction: Mop2RepairObservationPreview | null = null;
+        for (const rId of repIds) {
+          const evs = eventsByRepair.get(rId) || [];
+          for (const ev of evs) {
+            if (ev.event_type === 'creation') continue;
+            const noteText = (ev.notes || '').trim();
+            if (!noteText) continue;
+            if (
+              !bestAction ||
+              new Date(ev.created_at).getTime() > new Date(bestAction.created_at).getTime()
+            ) {
+              bestAction = {
+                text: noteText,
+                source: 'action',
+                repair_id: rId,
+                event_type: ev.event_type as EventType,
+                created_at: ev.created_at
+              };
+            }
+          }
+        }
+
+        if (bestAction) {
+          latestRepairObsByCto.set(ctoId, bestAction);
+          return;
+        }
+
+        // Prioridad 2: nota general o descripción del último reparo vinculado (abiertos primero)
+        const reps = repIds
+          .map((id) => linkedRepairsMap.get(id))
+          .filter((r): r is NonNullable<typeof r> => Boolean(r))
+          .sort((a, b) => {
+            if (a.isClosed !== b.isClosed) return a.isClosed ? 1 : -1;
+            return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+          });
+
+        for (const r of reps) {
+          const obsText = (r.observaciones || '').trim();
+          if (obsText) {
+            latestRepairObsByCto.set(ctoId, {
+              text: obsText,
+              source: 'repair_note',
+              repair_id: r.id,
+              event_type: null,
+              created_at: r.updated_at || r.created_at
+            });
+            return;
+          }
+          const descText = (r.description || '').trim();
+          if (descText) {
+            latestRepairObsByCto.set(ctoId, {
+              text: descText,
+              source: 'repair_description',
+              repair_id: r.id,
+              event_type: null,
+              created_at: r.created_at
+            });
+            return;
+          }
+        }
+      });
+    }
+
     const enrichedPaginated: Mop2BoardCto[] = paginated.map((c) => {
       const gKey = normalizeGroupKey(c.sigest, c.poligono);
       const hist = historicalByGroup.get(gKey);
-      return hist && hist.length > 0 ? { ...c, historicalRepairs: hist } : c;
+      const latestRepObs = latestRepairObsByCto.get(c.id) || null;
+      return {
+        ...c,
+        ...(hist && hist.length > 0 ? { historicalRepairs: hist } : {}),
+        ...(latestRepObs ? { latestRepairObservation: latestRepObs } : {})
+      };
     });
 
     let lastImportDate: string | null = histRes.data?.created_at || null;
