@@ -1,48 +1,47 @@
 'use client';
 
-import { getStoredAuthUser, logoutUser } from '@/lib/auth';
+import { AuthUser, getStoredAuthUser, logoutUser, resolveClientAuthUser } from '@/lib/auth';
 import { createClient as createBrowserClient } from '@/lib/supabase/client';
 import { Activity, HardHat, LogIn, LogOut, User } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 export function MainHeader() {
-  const router = useRouter();
-  const [currentUser, setCurrentUser] = useState<{ username: string; displayName: string } | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
 
   useEffect(() => {
-    // Check local auth storage
     const stored = getStoredAuthUser();
     if (stored) {
       setCurrentUser(stored);
     }
 
-    // Check Supabase Auth session asynchronously
+    let active = true;
+    const syncAuth = async () => {
+      const resolved = await resolveClientAuthUser();
+      if (active) setCurrentUser(resolved);
+    };
+    syncAuth();
+
     const supabase = createBrowserClient();
     if (supabase) {
-      supabase.auth.getUser().then(({ data: { user } }) => {
-        if (user) {
-          const username = user.user_metadata?.username || user.email?.split('@')[0] || 'usuario';
-          const displayName = user.user_metadata?.full_name || username;
-          setCurrentUser({ username, displayName });
-        }
-      });
-
-      const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-        if (session?.user) {
-          const username = session.user.user_metadata?.username || session.user.email?.split('@')[0] || 'usuario';
-          const displayName = session.user.user_metadata?.full_name || username;
-          setCurrentUser({ username, displayName });
-        } else if (event === 'SIGNED_OUT') {
-          setCurrentUser(null);
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_OUT') {
+          const fallbackAdmin = getStoredAuthUser();
+          if (active) setCurrentUser(fallbackAdmin?.role === 'ADMIN' ? fallbackAdmin : null);
+        } else {
+          syncAuth();
         }
       });
 
       return () => {
+        active = false;
         subscription.unsubscribe();
       };
     }
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleLogout = async () => {
@@ -51,11 +50,18 @@ export function MainHeader() {
     window.location.href = '/login';
   };
 
+  const homeHref =
+    currentUser?.role === 'ADMIN'
+      ? '/reparos'
+      : currentUser?.role === 'OPERADOR_MOP'
+        ? '/mop-2'
+        : '/';
+
   return (
     <header className="sticky top-0 z-40 bg-slate-900 text-white border-b border-slate-800 px-4 py-2.5 flex items-center justify-between shadow-sm">
       <div className="flex items-center gap-3">
         <Link
-          href={currentUser ? "/reparos" : "/"}
+          href={homeHref}
           className="flex items-center gap-2 font-bold text-base text-slate-100 tracking-tight hover:text-white transition-colors"
         >
           <div className="bg-blue-600 text-white p-1.5 rounded">
@@ -80,10 +86,17 @@ export function MainHeader() {
                 <User className="h-4 w-4" />
               </div>
               <div className="hidden sm:block text-left">
-                <div className="font-semibold text-slate-200 text-xs">
-                  {currentUser.displayName}
+                <div className="font-semibold text-slate-200 text-xs flex items-center gap-1.5">
+                  <span>{currentUser.displayName}</span>
+                  {currentUser.role === 'OPERADOR_MOP' && (
+                    <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                      OPERADOR MOP
+                    </span>
+                  )}
                 </div>
-                <div className="text-[10px] text-slate-400">Usuario Interno</div>
+                <div className="text-[10px] text-slate-400">
+                  {currentUser.role === 'ADMIN' ? 'Usuario Interno' : 'Operación MOP 2.0'}
+                </div>
               </div>
             </div>
 

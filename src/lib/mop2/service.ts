@@ -297,6 +297,35 @@ class Mop2Service {
   }
 
   /**
+   * Actualiza exclusivamente la observación de una CTO en MOP 2.0 (validado en servidor: ADMIN u OPERADOR_MOP).
+   */
+  async updateCtoObservacion(
+    ctoId: string,
+    observacion: string
+  ): Promise<{ success: boolean; observacion?: string | null; error?: string }> {
+    try {
+      const res = await fetch(`/api/mop2/ctos/${encodeURIComponent(ctoId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ observacion })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        return {
+          success: false,
+          error: json.error || 'No se pudo actualizar la observación de la CTO.'
+        };
+      }
+      return { success: true, observacion: json.observacion ?? null };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Error de conexión al guardar la observación.'
+      };
+    }
+  }
+
+  /**
    * Vincula explícitamente un reparo existente (o histórico) a una o varias CTOs.
    */
   async linkExistingRepairToCtos(

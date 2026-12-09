@@ -1,6 +1,6 @@
 'use client';
 
-import { getStoredAuthUser } from '@/lib/auth';
+import { AuthRole, getStoredAuthUser, resolveClientAuthUser } from '@/lib/auth';
 import { createClient as createBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { AlertCircle, ChevronLeft, ChevronRight, FolderGit2, GitBranch, LayoutDashboard, LogIn, Network, Settings, UploadCloud, Wrench } from 'lucide-react';
@@ -18,6 +18,12 @@ const PROTECTED_NAV_ITEMS = [
   { href: '/configuracion/catalogos', label: 'Configuración', icon: Settings },
 ];
 
+const OPERATOR_NAV_ITEMS = [
+  { href: '/', label: 'Tablero Resumen', icon: LayoutDashboard },
+  { href: '/pendiente-mop', label: 'Pendiente MOP', icon: Network },
+  { href: '/mop-2', label: 'Pendiente MOP 2.0', icon: GitBranch },
+];
+
 const PUBLIC_NAV_ITEMS = [
   { href: '/', label: 'Tablero Resumen', icon: LayoutDashboard },
   { href: '/pendiente-mop', label: 'Pendiente MOP', icon: Network },
@@ -28,7 +34,7 @@ const PUBLIC_NAV_ITEMS = [
 export function Sidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(!!getStoredAuthUser());
+  const [authRole, setAuthRole] = useState<AuthRole | null>(() => getStoredAuthUser()?.role || null);
 
   useEffect(() => {
     try {
@@ -40,24 +46,28 @@ export function Sidebar() {
       // Ignore
     }
 
-    // Sync auth state
-    const user = getStoredAuthUser();
-    setIsAuthenticated(!!user);
+    let active = true;
+    const syncAuth = async () => {
+      const resolved = await resolveClientAuthUser();
+      if (active) setAuthRole(resolved?.role || null);
+    };
+    syncAuth();
 
     const supabase = createBrowserClient();
     if (supabase) {
-      supabase.auth.getUser().then(({ data: { user } }) => {
-        setIsAuthenticated(!!user || !!getStoredAuthUser());
-      });
-
-      const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-        setIsAuthenticated(!!session?.user || !!getStoredAuthUser());
+      const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+        syncAuth();
       });
 
       return () => {
+        active = false;
         subscription.unsubscribe();
       };
     }
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const toggleCollapse = () => {
@@ -70,7 +80,12 @@ export function Sidebar() {
     }
   };
 
-  const navItems = isAuthenticated ? PROTECTED_NAV_ITEMS : PUBLIC_NAV_ITEMS;
+  const navItems =
+    authRole === 'ADMIN'
+      ? PROTECTED_NAV_ITEMS
+      : authRole === 'OPERADOR_MOP'
+        ? OPERATOR_NAV_ITEMS
+        : PUBLIC_NAV_ITEMS;
 
   return (
     <aside

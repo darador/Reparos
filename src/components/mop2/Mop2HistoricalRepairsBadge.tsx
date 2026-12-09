@@ -11,6 +11,7 @@ interface Mop2HistoricalRepairsBadgeProps {
   sigest: string;
   poligono: string;
   repairs: Mop2HistoricalRepair[];
+  canOpenReparos?: boolean;
 }
 
 function supportsNativePopoverHint(): boolean {
@@ -34,7 +35,8 @@ function supportsNativeAnchorPositionArea(): boolean {
 export function Mop2HistoricalRepairsBadge({
   sigest,
   poligono,
-  repairs
+  repairs,
+  canOpenReparos = false
 }: Mop2HistoricalRepairsBadgeProps) {
   const reactId = useId();
   const popoverId = `mop2-hist-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -251,14 +253,20 @@ export function Mop2HistoricalRepairsBadge({
             <div key={r.id} className="p-2.5 space-y-1.5 bg-white hover:bg-slate-50/70 transition-colors">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <Link
-                    href={`/reparos/${r.id}`}
-                    className="inline-flex items-center gap-1 bg-slate-900 hover:bg-blue-700 text-white font-mono font-bold text-[10px] px-1.5 py-0.5 rounded transition-colors"
-                    title="Abrir ficha del reparo en el módulo Reparos"
-                  >
-                    <span>REPARO #{r.id.slice(0, 8)}</span>
-                    <ExternalLink className="h-2.5 w-2.5" />
-                  </Link>
+                  {canOpenReparos ? (
+                    <Link
+                      href={`/reparos/${r.id}`}
+                      className="inline-flex items-center gap-1 bg-slate-900 hover:bg-blue-700 text-white font-mono font-bold text-[10px] px-1.5 py-0.5 rounded transition-colors"
+                      title="Abrir ficha del reparo en el módulo Reparos"
+                    >
+                      <span>REPARO #{r.id.slice(0, 8)}</span>
+                      <ExternalLink className="h-2.5 w-2.5" />
+                    </Link>
+                  ) : (
+                    <span className="inline-flex items-center bg-slate-900 text-white font-mono font-bold text-[10px] px-1.5 py-0.5 rounded">
+                      REPARO #{r.id.slice(0, 8)}
+                    </span>
+                  )}
                   <span className="text-[11px] font-bold text-slate-900">
                     {r.repair_type_name}
                   </span>

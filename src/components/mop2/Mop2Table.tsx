@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { mopService } from '@/lib/mop/service';
+import { mop2Service } from '@/lib/mop2/service';
 import {
   formatMop2ResponsableName,
   getMop2ActionTypeMeta,
@@ -35,6 +35,8 @@ interface Mop2TableProps {
   onSortChange: (column: string) => void;
   onRefresh: () => void;
   onOpenRepairs: (cto: Mop2BoardCto) => void;
+  canEditObservacion?: boolean;
+  canOpenReparos?: boolean;
   isLoading?: boolean;
 }
 
@@ -86,10 +88,13 @@ export function Mop2Table({
   onSortChange,
   onRefresh,
   onOpenRepairs,
+  canEditObservacion = false,
+  canOpenReparos = false,
   isLoading = false
 }: Mop2TableProps) {
   const [editingObservacionCto, setEditingObservacionCto] = useState<Mop2BoardCto | null>(null);
   const [observacionText, setObservacionText] = useState<string>('');
+  const [obsError, setObsError] = useState<string | null>(null);
   const [isSavingObs, setIsSavingObs] = useState<boolean>(false);
 
   // Asignación secuencial por SIGEST + POLÍGONO (mismo patrón que RepairTable.tsx):
@@ -120,15 +125,22 @@ export function Mop2Table({
   }, [ctos]);
 
   const handleOpenObservacion = (cto: Mop2BoardCto) => {
+    if (!canEditObservacion) return;
+    setObsError(null);
     setEditingObservacionCto(cto);
     setObservacionText(cto.observacion || '');
   };
 
   const handleSaveObservacion = async () => {
-    if (!editingObservacionCto) return;
+    if (!editingObservacionCto || !canEditObservacion) return;
     setIsSavingObs(true);
-    await mopService.updateMopObservacion(editingObservacionCto.id, observacionText);
+    setObsError(null);
+    const res = await mop2Service.updateCtoObservacion(editingObservacionCto.id, observacionText);
     setIsSavingObs(false);
+    if (!res.success) {
+      setObsError(res.error || 'No se pudo guardar la observación.');
+      return;
+    }
     setEditingObservacionCto(null);
     onRefresh();
   };
@@ -236,6 +248,7 @@ export function Mop2Table({
                           sigest={cto.sigest}
                           poligono={cto.poligono}
                           repairs={cto.historicalRepairs}
+                          canOpenReparos={canOpenReparos}
                         />
                       )}
                     </div>
@@ -412,9 +425,15 @@ export function Mop2Table({
                           <div className="min-w-0 flex-1">
                             {manualObs ? (
                               <span
-                                className="block text-xs text-slate-800 truncate cursor-pointer hover:underline"
-                                onClick={() => handleOpenObservacion(cto)}
-                                title={`${manualObs} (haz clic para editar/ver)`}
+                                className={`block text-xs text-slate-800 truncate ${
+                                  canEditObservacion ? 'cursor-pointer hover:underline' : ''
+                                }`}
+                                onClick={canEditObservacion ? () => handleOpenObservacion(cto) : undefined}
+                                title={
+                                  canEditObservacion
+                                    ? `${manualObs} (haz clic para editar/ver)`
+                                    : manualObs
+                                }
                               >
                                 {manualObs}
                               </span>
@@ -434,22 +453,30 @@ export function Mop2Table({
                               </button>
                             ) : (
                               <span
-                                className="block text-xs text-slate-400 italic truncate cursor-pointer hover:underline"
-                                onClick={() => handleOpenObservacion(cto)}
-                                title="Sin observación (haz clic para agregar)"
+                                className={`block text-xs text-slate-400 italic truncate ${
+                                  canEditObservacion ? 'cursor-pointer hover:underline' : ''
+                                }`}
+                                onClick={canEditObservacion ? () => handleOpenObservacion(cto) : undefined}
+                                title={
+                                  canEditObservacion
+                                    ? 'Sin observación (haz clic para agregar)'
+                                    : 'Sin observación'
+                                }
                               >
                                 Sin observación
                               </span>
                             )}
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenObservacion(cto)}
-                            className="p-1 hover:bg-slate-200 rounded text-slate-500 hover:text-blue-600 transition-colors shrink-0 cursor-pointer"
-                            title={manualObs ? 'Editar observación de la CTO' : 'Agregar observación manual a la CTO'}
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </button>
+                          {canEditObservacion && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenObservacion(cto)}
+                              className="p-1 hover:bg-slate-200 rounded text-slate-500 hover:text-blue-600 transition-colors shrink-0 cursor-pointer"
+                              title={manualObs ? 'Editar observación de la CTO' : 'Agregar observación manual a la CTO'}
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       );
                     })()}
@@ -541,6 +568,12 @@ export function Mop2Table({
                 Esta observación pertenece a la CTO y no sobrescribe la descripción original de los reparos asociados.
               </p>
             </div>
+
+            {obsError && (
+              <div className="bg-red-50 border border-red-200 text-red-800 px-2.5 py-1.5 rounded text-xs">
+                {obsError}
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button

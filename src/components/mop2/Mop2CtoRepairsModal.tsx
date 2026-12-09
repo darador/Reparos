@@ -43,6 +43,8 @@ interface Mop2CtoRepairsModalProps {
   isOpen: boolean;
   onClose: () => void;
   canEdit: boolean;
+  canEditRepairObs?: boolean;
+  canOpenReparos?: boolean;
   repairTypes: RepairType[];
   onDataChanged: () => void;
 }
@@ -54,6 +56,8 @@ export function Mop2CtoRepairsModal({
   isOpen,
   onClose,
   canEdit,
+  canEditRepairObs = false,
+  canOpenReparos = false,
   repairTypes,
   onDataChanged
 }: Mop2CtoRepairsModalProps) {
@@ -228,7 +232,7 @@ export function Mop2CtoRepairsModal({
   };
 
   const handleSaveRepairObs = async (repairId: string) => {
-    if (!canEdit || isSavingRepairObs) return;
+    if (!canEditRepairObs || isSavingRepairObs) return;
     setIsSavingRepairObs(true);
     setErrorMsg(null);
     const res = await mop2Service.updateRepairObservaciones(repairId, editingObsText);
@@ -477,7 +481,7 @@ export function Mop2CtoRepairsModal({
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                 <span>{successMsg}</span>
               </div>
-              {createdRepairId && (
+              {canOpenReparos && createdRepairId && (
                 <Link
                   href={`/reparos/${createdRepairId}`}
                   className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline shrink-0"
@@ -589,14 +593,16 @@ export function Mop2CtoRepairsModal({
                           </span>
                         </div>
 
-                        <Link
-                          href={`/reparos/${r.repair_id}`}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 hover:underline transition-colors"
-                          title="Abrir la ficha original del reparo en el módulo Reparos"
-                        >
-                          <span>Ver en Reparos</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </Link>
+                        {canOpenReparos && (
+                          <Link
+                            href={`/reparos/${r.repair_id}`}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 hover:underline transition-colors"
+                            title="Abrir la ficha original del reparo en el módulo Reparos"
+                          >
+                            <span>Ver en Reparos</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        )}
                       </div>
 
                       {/* 2. DESCRIPCIÓN ORIGINAL DEL PROBLEMA */}
@@ -767,7 +773,7 @@ export function Mop2CtoRepairsModal({
                               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                                 Nota general del reparo
                               </span>
-                              {canEdit && !isEditingThisObs && (
+                              {canEditRepairObs && !isEditingThisObs && (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -843,7 +849,7 @@ export function Mop2CtoRepairsModal({
 
                           {canEdit && (
                             <div className="flex items-center gap-2">
-                              {!r.observaciones && !isEditingThisObs && (
+                              {canEditRepairObs && !r.observaciones && !isEditingThisObs && (
                                 <button
                                   type="button"
                                   onClick={() => {

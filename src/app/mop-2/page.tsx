@@ -10,7 +10,7 @@ import { Mop2MetricStrip } from '@/components/mop2/Mop2MetricStrip';
 import { Mop2ObrasEmailModal } from '@/components/mop2/Mop2ObrasEmailModal';
 import { Mop2Table } from '@/components/mop2/Mop2Table';
 import { LoadingState } from '@/components/shared/LoadingState';
-import { getStoredAuthUser } from '@/lib/auth';
+import { AuthRole, getStoredAuthUser, resolveClientAuthUser } from '@/lib/auth';
 import { normalizeObrasPolygonKey } from '@/lib/mop2/email';
 import {
   formatMop2ResponsableName,
@@ -78,7 +78,9 @@ export default function PendienteMop2Page() {
   });
   const [repairTypes, setRepairTypes] = useState<RepairType[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authRole, setAuthRole] = useState<AuthRole | null>(null);
+  const isAdmin = authRole === 'ADMIN';
+  const canOperateMop2 = authRole === 'ADMIN' || authRole === 'OPERADOR_MOP';
 
   // Filtros (selección múltiple de pestañas + CERT COMPLETO con subfiltros)
   const [search, setSearch] = useState<string>('');
@@ -105,25 +107,33 @@ export default function PendienteMop2Page() {
   const [isLoadingReport, setIsLoadingReport] = useState<boolean>(false);
 
   useEffect(() => {
-    const user = getStoredAuthUser();
-    setIsAuthenticated(!!user);
+    const stored = getStoredAuthUser();
+    setAuthRole(stored?.role || null);
+
+    let active = true;
+    const syncAuth = async () => {
+      const resolved = await resolveClientAuthUser();
+      if (active) setAuthRole(resolved?.role || null);
+    };
+    syncAuth();
 
     const supabase = createBrowserClient();
     if (supabase) {
-      supabase.auth.getUser().then(({ data: { user: sbUser } }) => {
-        setIsAuthenticated(!!sbUser || !!getStoredAuthUser());
-      });
-
       const {
         data: { subscription }
-      } = supabase.auth.onAuthStateChange((_event, session) => {
-        setIsAuthenticated(!!session?.user || !!getStoredAuthUser());
+      } = supabase.auth.onAuthStateChange(() => {
+        syncAuth();
       });
 
       return () => {
+        active = false;
         subscription.unsubscribe();
       };
     }
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -369,7 +379,7 @@ export default function PendienteMop2Page() {
             <span>{isLoadingReport ? 'Generando...' : 'Generar reporte'}</span>
           </button>
 
-          {isAuthenticated ? (
+          {canOperateMop2 ? (
             <button
               type="button"
               onClick={() => setIsBulkModalOpen(true)}
@@ -381,7 +391,7 @@ export default function PendienteMop2Page() {
             </button>
           ) : (
             <Link
-              href="/login"
+              href="/login?redirectTo=/mop-2"
               className="inline-flex items-center gap-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded shadow-xs transition-colors"
             >
               <LogIn className="h-3.5 w-3.5" />
@@ -461,6 +471,8 @@ export default function PendienteMop2Page() {
           onSortChange={handleSortChange}
           onRefresh={loadData}
           onOpenRepairs={(cto) => setSelectedCtoForRepairs(cto)}
+          canEditObservacion={canOperateMop2}
+          canOpenReparos={isAdmin}
           isLoading={isLoading}
         />
       )}
@@ -470,7 +482,9 @@ export default function PendienteMop2Page() {
         cto={selectedCtoForRepairs}
         isOpen={Boolean(selectedCtoForRepairs)}
         onClose={() => setSelectedCtoForRepairs(null)}
-        canEdit={isAuthenticated}
+        canEdit={canOperateMop2}
+        canEditRepairObs={isAdmin}
+        canOpenReparos={isAdmin}
         repairTypes={repairTypes}
         onDataChanged={loadData}
       />

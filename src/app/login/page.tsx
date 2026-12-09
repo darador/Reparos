@@ -32,7 +32,8 @@ function LoginFormContent() {
       const res = await loginWithUsernameAndPassword(trimmedUser, password);
       if (res.success) {
         // Force full page navigation to update middleware cookies and app state
-        window.location.href = redirectTo;
+        const target = res.user?.role === 'OPERADOR_MOP' ? '/mop-2' : redirectTo;
+        window.location.href = target;
       } else {
         setErrorMessage(res.error || 'Usuario o contraseña incorrectos.');
       }

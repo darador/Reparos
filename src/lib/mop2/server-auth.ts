@@ -1,17 +1,25 @@
-import { ALLOWED_USERS, getUserDisplayName, isAllowedUser, normalizeUsername } from '@/lib/auth';
+import {
+  AuthRole,
+  buildAuthUserFromSupabase,
+  getUserDisplayName,
+  isAllowedUser,
+  normalizeUsername
+} from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import { cookies } from 'next/headers';
 
 export interface ServerAuthResult {
   authenticated: boolean;
+  role?: AuthRole;
   username?: string;
   displayName?: string;
 }
 
 /**
- * Verifica la identidad del usuario en el servidor (Route Handlers de /api/mop2/*).
- * Respeta el sistema de autenticación existente (cookie ftth_user + sesión Supabase Auth)
- * sin depender de validaciones del navegador.
+ * Verifica la identidad y el perfil del usuario en el servidor (Route Handlers de /api/mop2/*).
+ * - Preserva el mecanismo actual para los 5 usuarios ADMIN (cookie ftth_user).
+ * - Valida la sesión real de Supabase Auth SSR + `app_metadata.role === 'OPERADOR_MOP'`
+ *   sin confiar en permisos enviados desde el frontend.
  */
 export async function verifyMop2ServerAuth(): Promise<ServerAuthResult> {
   try {
@@ -23,6 +31,7 @@ export async function verifyMop2ServerAuth(): Promise<ServerAuthResult> {
       if (isAllowedUser(normalized)) {
         return {
           authenticated: true,
+          role: 'ADMIN',
           username: normalized,
           displayName: getUserDisplayName(normalized)
         };
@@ -32,21 +41,13 @@ export async function verifyMop2ServerAuth(): Promise<ServerAuthResult> {
     const supabase = createClient();
     if (supabase) {
       const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const metaUser = normalizeUsername(
-          user.user_metadata?.username || user.email?.split('@')[0] || ''
-        );
-        if (metaUser && ALLOWED_USERS.includes(metaUser as any)) {
-          return {
-            authenticated: true,
-            username: metaUser,
-            displayName: user.user_metadata?.full_name || getUserDisplayName(metaUser)
-          };
-        }
+      const resolved = buildAuthUserFromSupabase(user);
+      if (resolved) {
         return {
           authenticated: true,
-          username: metaUser || user.email || 'usuario',
-          displayName: user.user_metadata?.full_name || metaUser || user.email || 'Usuario Autorizado'
+          role: resolved.role,
+          username: resolved.username,
+          displayName: resolved.displayName
         };
       }
     }
@@ -55,6 +56,10 @@ export async function verifyMop2ServerAuth(): Promise<ServerAuthResult> {
   }
 
   return { authenticated: false };
+}
+
+export function canOperateMop2Role(role?: AuthRole): boolean {
+  return role === 'ADMIN' || role === 'OPERADOR_MOP';
 }
 
 export function isMigrationMissingError(error: any): boolean {
@@ -66,8 +71,11 @@ export function isMigrationMissingError(error: any): boolean {
     code === '42883' ||
     code === 'PGRST202' ||
     code === 'PGRST205' ||
-    msg.includes('repair_cto_links') && (msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('could not find')) ||
-    msg.includes('create_repair_with_cto_links') && (msg.includes('does not exist') || msg.includes('could not find')) ||
-    msg.includes('link_existing_repair_to_ctos') && (msg.includes('does not exist') || msg.includes('could not find'))
+    (msg.includes('repair_cto_links') &&
+      (msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('could not find'))) ||
+    (msg.includes('create_repair_with_cto_links') &&
+      (msg.includes('does not exist') || msg.includes('could not find'))) ||
+    (msg.includes('link_existing_repair_to_ctos') &&
+      (msg.includes('does not exist') || msg.includes('could not find')))
   );
 }

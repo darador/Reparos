@@ -9,7 +9,7 @@ import { mopService } from '@/lib/mop/service';
 import { MopCto, MopMetrics } from '@/lib/types/database';
 import { Network, UploadCloud, FileText, Archive, Radio, LogIn, CalendarClock } from 'lucide-react';
 import Link from 'next/link';
-import { getStoredAuthUser } from '@/lib/auth';
+import { AuthRole, getStoredAuthUser, resolveClientAuthUser } from '@/lib/auth';
 import { createClient as createBrowserClient } from '@/lib/supabase/client';
 import { MopReportModal } from '@/components/mop/MopReportModal';
 
@@ -50,7 +50,8 @@ export default function PendienteMopPage() {
     centrales: []
   });
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authRole, setAuthRole] = useState<AuthRole | null>(null);
+  const isAdmin = authRole === 'ADMIN';
 
   // Filtros
   const [search, setSearch] = useState<string>('');
@@ -74,23 +75,31 @@ export default function PendienteMopPage() {
   const [isLoadingReport, setIsLoadingReport] = useState<boolean>(false);
 
   useEffect(() => {
-    const user = getStoredAuthUser();
-    setIsAuthenticated(!!user);
+    const stored = getStoredAuthUser();
+    setAuthRole(stored?.role || null);
+
+    let active = true;
+    const syncAuth = async () => {
+      const resolved = await resolveClientAuthUser();
+      if (active) setAuthRole(resolved?.role || null);
+    };
+    syncAuth();
 
     const supabase = createBrowserClient();
     if (supabase) {
-      supabase.auth.getUser().then(({ data: { user: sbUser } }) => {
-        setIsAuthenticated(!!sbUser || !!getStoredAuthUser());
-      });
-
-      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-        setIsAuthenticated(!!session?.user || !!getStoredAuthUser());
+      const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+        syncAuth();
       });
 
       return () => {
+        active = false;
         subscription.unsubscribe();
       };
     }
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleOpenReport = async () => {
@@ -244,7 +253,7 @@ export default function PendienteMopPage() {
             <span>{isLoadingReport ? 'Generando...' : 'Generar reporte'}</span>
           </button>
 
-          {isAuthenticated ? (
+          {isAdmin ? (
             <Link
               href="/carga-mop"
               className="inline-flex items-center gap-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded shadow-xs transition-colors"
@@ -252,7 +261,7 @@ export default function PendienteMopPage() {
               <UploadCloud className="h-3.5 w-3.5" />
               <span>Importar Excel MOP</span>
             </Link>
-          ) : (
+          ) : !authRole ? (
             <Link
               href="/login"
               className="inline-flex items-center gap-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded shadow-xs transition-colors"
@@ -260,7 +269,7 @@ export default function PendienteMopPage() {
               <LogIn className="h-3.5 w-3.5" />
               <span>Iniciar Sesión para Editar</span>
             </Link>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -385,7 +394,7 @@ export default function PendienteMopPage() {
           onRefresh={loadData}
           isLoading={isLoading}
           viewMode={viewMode}
-          canEdit={isAuthenticated}
+          canEdit={isAdmin}
         />
       )}
 

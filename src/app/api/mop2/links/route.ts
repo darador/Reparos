@@ -1,4 +1,4 @@
-import { isMigrationMissingError, verifyMop2ServerAuth } from '@/lib/mop2/server-auth';
+import { canOperateMop2Role, isMigrationMissingError, verifyMop2ServerAuth } from '@/lib/mop2/server-auth';
 import { createClient } from '@/lib/supabase/server';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -16,6 +16,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'No autorizado. Debe iniciar sesión para vincular reparos a CTOs.' },
         { status: 401 }
+      );
+    }
+    if (!canOperateMop2Role(auth.role)) {
+      return NextResponse.json(
+        { error: 'Permisos insuficientes para vincular reparos a CTOs.' },
+        { status: 403 }
       );
     }
 
@@ -101,6 +107,12 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         { error: 'No autorizado. Debe iniciar sesión para desvincular reparos.' },
         { status: 401 }
+      );
+    }
+    if (!canOperateMop2Role(auth.role)) {
+      return NextResponse.json(
+        { error: 'Permisos insuficientes para desvincular reparos.' },
+        { status: 403 }
       );
     }
 

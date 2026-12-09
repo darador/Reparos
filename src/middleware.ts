@@ -24,19 +24,19 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  let isAuthenticated = false;
+  let userRole: 'ADMIN' | 'OPERADOR_MOP' | null = null;
 
-  // 1. Check ftth_user cookie set by auth helper
+  // 1. Mantener validación actual para los 5 usuarios ADMIN (cookie ftth_user)
   const userCookie = request.cookies.get('ftth_user')?.value;
-  if (userCookie && ALLOWED_USERNAMES.includes(userCookie.toLowerCase())) {
-    isAuthenticated = true;
+  if (userCookie && ALLOWED_USERNAMES.includes(decodeURIComponent(userCookie).trim().toLowerCase())) {
+    userRole = 'ADMIN';
   }
 
-  // 2. Check Supabase Auth SSR session
+  // 2. Verificar sesión real de Supabase Auth SSR (OPERADOR_MOP o ADMIN)
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (!isAuthenticated && supabaseUrl && supabaseAnonKey) {
+  if (!userRole && supabaseUrl && supabaseAnonKey) {
     try {
       const supabase = createServerClient(
         supabaseUrl.replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, ''),
@@ -57,25 +57,45 @@ export async function middleware(request: NextRequest) {
 
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        isAuthenticated = true;
+        const appRole = typeof user.app_metadata?.role === 'string'
+          ? user.app_metadata.role.trim().toUpperCase()
+          : '';
+        const metaUser = (
+          user.user_metadata?.username ||
+          user.email?.split('@')[0] ||
+          ''
+        )
+          .trim()
+          .toLowerCase();
+
+        if (appRole === 'OPERADOR_MOP') {
+          userRole = 'OPERADOR_MOP';
+        } else if (metaUser && ALLOWED_USERNAMES.includes(metaUser)) {
+          userRole = 'ADMIN';
+        }
       }
-    } catch (e) {
+    } catch {
       // Ignore Supabase connection error in middleware
     }
   }
 
-  const isProtectedRoute = PROTECTED_PREFIXES.some(prefix => pathname.startsWith(prefix));
+  const isProtectedRoute = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
-  // If unauthenticated user tries to access protected route -> redirect to /login
-  if (isProtectedRoute && !isAuthenticated) {
+  // Rutas protegidas (Reparos, Proyectos, Pendientes, Configuración, Carga MOP): exclusivas ADMIN
+  if (isProtectedRoute && userRole !== 'ADMIN') {
+    if (userRole === 'OPERADOR_MOP') {
+      return NextResponse.redirect(new URL('/mop-2', request.url));
+    }
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('redirectTo', pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  // If authenticated user tries to access /login -> redirect to /reparos
-  if (pathname === '/login' && isAuthenticated) {
-    return NextResponse.redirect(new URL('/reparos', request.url));
+  // Si ya está autenticado e intenta ingresar a /login -> redirigir según su perfil
+  if (pathname === '/login' && userRole) {
+    return NextResponse.redirect(
+      new URL(userRole === 'ADMIN' ? '/reparos' : '/mop-2', request.url)
+    );
   }
 
   return response;

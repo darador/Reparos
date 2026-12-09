@@ -1,5 +1,5 @@
 import { MOP2_FIXED_RESPONSIBLES, MOP2_OTHER_RESPONSIBLE_VALUE } from '@/lib/mop2/rules';
-import { isMigrationMissingError, verifyMop2ServerAuth } from '@/lib/mop2/server-auth';
+import { canOperateMop2Role, isMigrationMissingError, verifyMop2ServerAuth } from '@/lib/mop2/server-auth';
 import { createClient } from '@/lib/supabase/server';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -76,12 +76,18 @@ async function resolveOrCreateResponsibleParty(
  */
 export async function POST(request: NextRequest) {
   try {
-    // 1. Validar autenticación en el servidor
+    // 1. Validar autenticación y perfil en el servidor (ADMIN u OPERADOR_MOP)
     const auth = await verifyMop2ServerAuth();
     if (!auth.authenticated || !auth.displayName) {
       return NextResponse.json(
         { error: 'No autorizado. Debe iniciar sesión para crear reparos desde Pendiente MOP 2.0.' },
         { status: 401 }
+      );
+    }
+    if (!canOperateMop2Role(auth.role)) {
+      return NextResponse.json(
+        { error: 'Permisos insuficientes para crear reparos desde Pendiente MOP 2.0.' },
+        { status: 403 }
       );
     }
 
@@ -267,6 +273,12 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json(
         { error: 'No autorizado. Debe iniciar sesión para actualizar observaciones del reparo.' },
         { status: 401 }
+      );
+    }
+    if (auth.role !== 'ADMIN') {
+      return NextResponse.json(
+        { error: 'Solo los administradores pueden modificar las observaciones generales del reparo.' },
+        { status: 403 }
       );
     }
 
