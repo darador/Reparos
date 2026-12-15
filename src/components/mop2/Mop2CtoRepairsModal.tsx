@@ -9,8 +9,7 @@ import {
   getMop2ActionResponsibleText,
   getMop2ActionTypeMeta,
   MOP2_FIXED_RESPONSIBLES,
-  MOP2_OTHER_RESPONSIBLE_VALUE,
-  MOP2_VERIFY_CLOSURE_EXPLANATION
+  MOP2_OTHER_RESPONSIBLE_VALUE
 } from '@/lib/mop2/rules';
 import { Mop2BoardCto, Mop2ExistingRepairCandidate, Mop2LinkedRepair } from '@/lib/mop2/types';
 import { mop2Service } from '@/lib/mop2/service';
@@ -18,7 +17,6 @@ import { StatusBadge } from '@/components/shared/Badges';
 import { formatDateTime } from '@/lib/utils';
 import {
   AlertCircle,
-  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -171,11 +169,6 @@ export function Mop2CtoRepairsModal({
     else pendingCount += 1;
   });
 
-  const openCount = pendingCount + verificationCount;
-  const showVerifyClosureBanner =
-    (cto.isInstCompleted && cto.isCertCompleted && openCount > 0) ||
-    (cto.needsClosureVerification && openCount > 0);
-
   const handleCreateIndividual = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit || isCreating) return;
@@ -323,12 +316,6 @@ export function Mop2CtoRepairsModal({
                 <span className="text-[11px] font-mono bg-slate-800 border border-slate-700 px-2 py-0.5 rounded text-blue-300">
                   SIGEST {cto.sigest} / Polígono {cto.poligono}
                 </span>
-                {showVerifyClosureBanner && (
-                  <span className="inline-flex items-center gap-1 bg-amber-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">
-                    <AlertTriangle className="h-3 w-3" />
-                    <span>VERIFICAR CIERRE</span>
-                  </span>
-                )}
               </div>
               <p className="text-[11px] text-slate-400 truncate mt-0.5">
                 Central: {cto.central || '-'} · Pelo: {cto.pelo || '-'} · Responsable CTO:{' '}
@@ -381,21 +368,6 @@ export function Mop2CtoRepairsModal({
             </span>
           </div>
         </div>
-
-        {/* Alerta contextual VERIFICAR CIERRE */}
-        {showVerifyClosureBanner && (
-          <div className="bg-amber-50 border-b border-amber-300 px-4 py-2.5 text-xs text-amber-950 flex items-start gap-2.5 shrink-0">
-            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-            <div className="space-y-0.5">
-              <p className="font-extrabold uppercase tracking-wide text-[11px] text-amber-900">
-                VERIFICAR CIERRE — {MOP2_VERIFY_CLOSURE_EXPLANATION}
-              </p>
-              <p className="text-[11px] text-amber-800">
-                Esta alerta operativa no cierra automáticamente el reparo. Verifique en terreno y gestione su finalización desde el circuito habitual del módulo <strong>Reparos</strong>.
-              </p>
-            </div>
-          </div>
-        )}
 
         {/* Pestañas internas del modal */}
         <div className="flex items-center gap-1 px-4 pt-2 border-b border-slate-200 bg-white shrink-0">

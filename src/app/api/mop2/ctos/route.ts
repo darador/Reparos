@@ -281,10 +281,10 @@ export async function GET(request: NextRequest) {
       withOpenRepairs: baseFiltered.filter((c) => c.repairCounts.open > 0).length,
       blockedByRepairs: baseFiltered.filter((c) => c.activityReadiness === 'blocked').length,
       enabledAfterRepairs: baseFiltered.filter((c) => c.activityReadiness === 'enabled').length,
-      verifyClosure: baseFiltered.filter((c) => c.needsClosureVerification).length,
-      pendingInstallation: baseFiltered.filter((c) => !c.isInstCompleted && !c.needsClosureVerification).length,
+      verifyClosure: 0,
+      pendingInstallation: baseFiltered.filter((c) => !c.isInstCompleted).length,
       pendingCertification: baseFiltered.filter(
-        (c) => c.isInstCompleted && !c.isCertCompleted && !c.needsClosureVerification
+        (c) => c.isInstCompleted && !c.isCertCompleted
       ).length
     };
 
@@ -296,13 +296,11 @@ export async function GET(request: NextRequest) {
       finalFiltered = baseFiltered.filter((c) => c.activityReadiness === 'enabled');
     } else if (metricFilter === 'with_repairs') {
       finalFiltered = baseFiltered.filter((c) => c.repairCounts.open > 0);
-    } else if (metricFilter === 'verify_closure') {
-      finalFiltered = baseFiltered.filter((c) => c.needsClosureVerification);
     } else if (metricFilter === 'pending_inst') {
-      finalFiltered = baseFiltered.filter((c) => !c.isInstCompleted && !c.needsClosureVerification);
+      finalFiltered = baseFiltered.filter((c) => !c.isInstCompleted);
     } else if (metricFilter === 'pending_cert') {
       finalFiltered = baseFiltered.filter(
-        (c) => c.isInstCompleted && !c.isCertCompleted && !c.needsClosureVerification
+        (c) => c.isInstCompleted && !c.isCertCompleted
       );
     }
 
@@ -310,9 +308,6 @@ export async function GET(request: NextRequest) {
     const dir = sortDirection === 'asc' ? 1 : -1;
     finalFiltered.sort((a, b) => {
       if (sortColumn === 'reparos') {
-        if (a.needsClosureVerification !== b.needsClosureVerification) {
-          return (a.needsClosureVerification ? -1 : 1) * dir;
-        }
         if (a.repairCounts.open !== b.repairCounts.open) {
           return (b.repairCounts.open - a.repairCounts.open) * dir;
         }

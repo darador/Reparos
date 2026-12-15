@@ -1,9 +1,8 @@
 'use client';
 
 import React from 'react';
-import { MOP2_VERIFY_CLOSURE_EXPLANATION } from '@/lib/mop2/rules';
 import { Mop2MetricFilterKey, Mop2Metrics } from '@/lib/mop2/types';
-import { AlertTriangle, Radio } from 'lucide-react';
+import { Radio } from 'lucide-react';
 
 interface Mop2MetricStripProps {
   metrics: Mop2Metrics;
@@ -84,39 +83,6 @@ export function Mop2MetricStrip({
         </span>
         <span className={`font-medium ${activeFilter === 'enabled' ? 'text-blue-900 font-bold' : 'text-slate-700'}`}>
           Verificación Resuelto
-        </span>
-      </div>
-
-      <div className="h-4 w-px bg-slate-200 hidden sm:block" />
-
-      {/* Alerta operativa VERIFICAR CIERRE */}
-      <div
-        onClick={() => handleClick('verify_closure')}
-        className={`flex items-center gap-2 px-2.5 py-1 rounded transition-all select-none cursor-pointer hover:bg-amber-50/90 active:scale-98 ${
-          activeFilter === 'verify_closure'
-            ? 'bg-amber-100 ring-2 ring-amber-500/80 shadow-2xs'
-            : metrics.verifyClosure > 0
-            ? 'bg-amber-50/70 border border-amber-200'
-            : ''
-        }`}
-        title={MOP2_VERIFY_CLOSURE_EXPLANATION}
-      >
-        <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-        <span
-          className={`font-semibold text-sm px-1.5 py-0.5 rounded font-mono transition-colors ${
-            activeFilter === 'verify_closure'
-              ? 'bg-amber-600 text-white shadow-2xs'
-              : 'bg-amber-100 text-amber-900 border border-amber-300'
-          }`}
-        >
-          {metrics.verifyClosure}
-        </span>
-        <span
-          className={`font-bold uppercase tracking-wide text-[11px] ${
-            activeFilter === 'verify_closure' ? 'text-amber-950' : 'text-amber-900'
-          }`}
-        >
-          Verificar Cierre
         </span>
       </div>
 

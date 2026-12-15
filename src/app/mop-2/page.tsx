@@ -16,7 +16,6 @@ import {
   formatMop2ResponsableName,
   MOP2_CERT_COMPLETO_CATEGORY,
   MOP2_TAB_CATEGORIES,
-  MOP2_VERIFY_CLOSURE_EXPLANATION,
   Mop2TabCategoryId
 } from '@/lib/mop2/rules';
 import { mop2Service } from '@/lib/mop2/service';
@@ -30,7 +29,6 @@ import { createClient as createBrowserClient } from '@/lib/supabase/client';
 import { MopCto, RepairType } from '@/lib/types/database';
 import {
   AlertCircle,
-  AlertTriangle,
   CalendarClock,
   FileText,
   GitBranch,
@@ -260,7 +258,6 @@ export default function PendienteMop2Page() {
       if (activeMetricFilter === 'blocked') list.push('Estado Reparo: PENDIENTE');
       if (activeMetricFilter === 'enabled') list.push('Estado Reparo: VERIFICACIÓN RESUELTO');
       if (activeMetricFilter === 'with_repairs') list.push('Métrica: Con Reparos Abiertos');
-      if (activeMetricFilter === 'verify_closure') list.push('Alerta: VERIFICAR CIERRE');
       if (activeMetricFilter === 'pending_inst') list.push('Métrica: Inst. Pendiente');
       if (activeMetricFilter === 'pending_cert') list.push('Métrica: Cert. Pendiente');
     }
@@ -328,17 +325,6 @@ export default function PendienteMop2Page() {
             <span className="text-[11px] bg-blue-100 text-blue-900 border border-blue-300 px-2 py-0.5 rounded font-mono font-bold">
               v2.0
             </span>
-            {metrics.verifyClosure > 0 && (
-              <button
-                type="button"
-                onClick={() => handleMetricFilterChange('verify_closure')}
-                className="inline-flex items-center gap-1 text-[11px] bg-amber-500 hover:bg-amber-600 text-white px-2 py-0.5 rounded font-bold shadow-2xs transition-colors cursor-pointer"
-                title={MOP2_VERIFY_CLOSURE_EXPLANATION}
-              >
-                <AlertTriangle className="h-3 w-3" />
-                <span>{metrics.verifyClosure} VERIFICAR CIERRE</span>
-              </button>
-            )}
             {lastImportDate && (
               <span
                 className="inline-flex items-center gap-1.5 text-xs bg-slate-50 text-slate-700 border border-slate-300 px-2.5 py-0.5 rounded font-medium shadow-2xs"

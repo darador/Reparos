@@ -120,11 +120,10 @@ export interface Mop2CtoPermanenceEvaluation {
 }
 
 /**
- * Regla de permanencia, habilitación operativa y alerta VERIFICAR CIERRE de Pendiente MOP 2.0:
+ * Regla de permanencia y habilitación operativa de Pendiente MOP 2.0:
  * - Una CTO desaparece SOLO cuando Instalación y Certificación están completas (o cerrada en MOP)
  *   Y NO tiene ningún reparo abierto (ni PENDIENTE ni VERIFICACIÓN RESUELTO).
- * - Si Instalación y Certificación están completas (o cerrada en MOP) pero existe al menos un
- *   reparo abierto (no FINALIZADO), la CTO permanece visible con alerta VERIFICAR CIERRE.
+ * - Si tiene al menos un reparo abierto, la CTO permanece visible en el tablero.
  * - La habilitación operativa depende exclusivamente de si algún reparo sigue en PENDIENTE.
  */
 export function evaluateMop2CtoPermanence(
@@ -138,7 +137,7 @@ export function evaluateMop2CtoPermanence(
 
   const activitiesCompleted = (isInstCompleted && isCertCompleted) || isClosedByMop;
   const shouldRemainVisible = !activitiesCompleted || openRepairsCount > 0;
-  const needsClosureVerification = activitiesCompleted && openRepairsCount > 0;
+  const needsClosureVerification = false;
   const activityReadiness = evaluateMop2ActivityReadiness(counts);
 
   return {

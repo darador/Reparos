@@ -4,13 +4,11 @@ import React, { useMemo, useState } from 'react';
 import { mop2Service } from '@/lib/mop2/service';
 import {
   formatMop2ResponsableName,
-  getMop2ActionTypeMeta,
-  MOP2_VERIFY_CLOSURE_EXPLANATION
+  getMop2ActionTypeMeta
 } from '@/lib/mop2/rules';
 import { Mop2BoardCto } from '@/lib/mop2/types';
 import { Mop2HistoricalRepairsBadge } from '@/components/mop2/Mop2HistoricalRepairsBadge';
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -206,7 +204,6 @@ export function Mop2Table({
                 closed: 0,
                 hasMassive: false
               };
-              const needsVerify = cto.needsClosureVerification;
               const readiness = cto.activityReadiness || 'available';
 
               // Agrupación visual por SIGEST + POLÍGONO (mismo patrón que RepairTable)
@@ -218,9 +215,7 @@ export function Mop2Table({
               const isFirstRowOfGroup = index > 0 && groupKey !== prevGroupKey;
               const groupTheme = GROUP_THEMES[projectGroupIndexMap.get(groupKey) ?? 0];
 
-              const rowBgClass = needsVerify
-                ? 'bg-amber-50/75 hover:bg-amber-100/60'
-                : isEven
+              const rowBgClass = isEven
                 ? 'bg-slate-50/70 hover:bg-blue-50/30'
                 : 'bg-white hover:bg-blue-50/30';
 
@@ -303,25 +298,21 @@ export function Mop2Table({
                     )}
                   </td>
 
-                  {/* 8. Reparos + Estado consolidado (PENDIENTE / VERIFICACIÓN RESUELTO) + VERIFICAR CIERRE */}
+                  {/* 9. Reparos + Estado consolidado (PENDIENTE / VERIFICACIÓN RESUELTO) */}
                   <td>
                     <div className="flex flex-col items-start gap-1">
                       <button
                         type="button"
                         onClick={() => onOpenRepairs(cto)}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold border transition-all cursor-pointer shadow-2xs ${
-                          needsVerify
-                            ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-400'
-                            : readiness === 'blocked'
+                          readiness === 'blocked'
                             ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
                             : readiness === 'enabled'
                             ? 'bg-blue-50 hover:bg-blue-100 text-blue-900 border-blue-300'
                             : 'bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border-slate-300 hover:border-blue-400'
                         }`}
                         title={
-                          needsVerify
-                            ? MOP2_VERIFY_CLOSURE_EXPLANATION
-                            : readiness === 'blocked'
+                          readiness === 'blocked'
                             ? `PENDIENTE: ${counts.pending} reparo(s) en estado PENDIENTE (${counts.total} totales). Haz clic para ver o gestionar.`
                             : readiness === 'enabled'
                             ? `VERIFICACIÓN RESUELTO: todos los reparos asociados están en VERIFICACIÓN RESUELTO o FINALIZADO (${counts.total} totales). Haz clic para ver.`
@@ -330,9 +321,7 @@ export function Mop2Table({
                       >
                         <Wrench
                           className={`h-3.5 w-3.5 ${
-                            needsVerify
-                              ? 'text-amber-700'
-                              : readiness === 'blocked'
+                            readiness === 'blocked'
                               ? 'text-amber-700'
                               : readiness === 'enabled'
                               ? 'text-blue-600'
@@ -342,9 +331,7 @@ export function Mop2Table({
                         <span>Reparos</span>
                         <span
                           className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold ${
-                            needsVerify
-                              ? 'bg-amber-600 text-white'
-                              : readiness === 'blocked'
+                            readiness === 'blocked'
                               ? 'bg-amber-600 text-white'
                               : readiness === 'enabled'
                               ? 'bg-blue-600 text-white'
@@ -390,18 +377,6 @@ export function Mop2Table({
                           >
                             VERIFICACIÓN RESUELTO
                           </span>
-                        )}
-
-                        {needsVerify && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenRepairs(cto)}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-extrabold tracking-wide uppercase shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-                            title={MOP2_VERIFY_CLOSURE_EXPLANATION}
-                          >
-                            <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
-                            <span>VERIFICAR CIERRE</span>
-                          </button>
                         )}
                       </div>
                     </div>
